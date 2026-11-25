@@ -11,10 +11,10 @@ import type { AllowanceReport } from "@/lib/types";
 
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** "2026-07-04" -> "04/07/2026" */
+/** "2026-07-04" -> "04/07/26" */
 function formatDate(date: string): string {
   const [y, m, d] = date.split("-");
-  return `${d}/${m}/${y}`;
+  return `${d}/${m}/${y.slice(-2)}`;
 }
 
 function longDate(date: string): string {
@@ -79,17 +79,13 @@ function ReportView() {
   let workDayCount = 0;
   const workDayLabels = report.days.map((d) => (d.work_day ? String(++workDayCount) : null));
 
-  const remarks = [
-    ...report.days
-      .filter((d) => d.kind === "leave")
-      .map((d) => `${longDate(d.date)} : ${d.site}`),
-    ...report.days
-      .filter((d) => d.kind === "holiday_work")
-      .map((d) => `${longDate(d.date)} : Worked on holiday${d.note ? ` (${d.note})` : ""}`),
-    ...report.days
-      .filter((d) => (d.kind === "work" || d.kind === "uncounted") && d.note)
-      .map((d) => `${longDate(d.date)} : ${d.note}`),
-  ];
+  // One line per day (kinds are mutually exclusive), in date order.
+  const remarks = report.days.flatMap((d) => {
+    if (d.kind === "leave") return [`${longDate(d.date)} : ${d.site}`];
+    if (d.kind === "holiday_work") return [`${longDate(d.date)} : Worked on holiday${d.note ? ` (${d.note})` : ""}`];
+    if ((d.kind === "work" || d.kind === "uncounted") && d.note) return [`${longDate(d.date)} : ${d.note}`];
+    return [];
+  });
 
   const cell = "border border-gray-800 px-2 py-0.5";
   const missingDays = report.days.length - report.imported_days;
@@ -179,7 +175,7 @@ function ReportView() {
                   </th>
                 </tr>
                 <tr>
-                  <th className={cell}>Date</th>
+                  <th className={`${cell} w-20`}>Date</th>
                   <th className={cell}>Time</th>
                   <th className={cell}>Site</th>
                 </tr>
@@ -187,7 +183,7 @@ function ReportView() {
               <tbody>
                 {report.days.map((d, i) => (
                   <tr key={d.date} className={dayHighlight(d).bg}>
-                    <td className={`${cell} relative pr-5 text-center`}>
+                    <td className={`${cell} relative w-20 pr-5 text-center`}>
                       {formatDate(d.date)}
                       {report.fixed_time_counts[d.date] > 0 && (
                         <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-red-600">
@@ -195,7 +191,7 @@ function ReportView() {
                         </span>
                       )}
                     </td>
-                    <td className={`${cell} relative text-center`}>
+                    <td className={`${cell} relative pr-5 text-center`}>
                       {d.recorded_time ?? ""}
                       {countLabels[i] && (
                         <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] font-semibold">
