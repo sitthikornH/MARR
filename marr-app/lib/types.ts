@@ -444,6 +444,14 @@ export interface FixHistoryEmployeeResult {
   error: string | null;
 }
 
+/** Settings > Time Adjustment History: the most recent time any employee in this group had a
+ *  time_adjustment_request or overtime_added_at row written by the bookmarklet. One row per
+ *  group that has at least one such record; a group with none is simply absent. */
+export interface GroupLastUpdated {
+  group_id: number | null;
+  last_updated: string;
+}
+
 export interface FixedTimeRequestReport {
   employee_id: number;
   emp_code: string;

@@ -1,8 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildBookmarklet, TIMEMINT_ORIGIN } from "@/lib/fixHistoryBookmarklet";
-import type { Employee, FixHistoryEmployeeResult } from "@/lib/types";
+import type { Employee, EmployeeGroup, FixHistoryEmployeeResult, GroupLastUpdated } from "@/lib/types";
+
+/** "2026-11-25 14:32:10" -> "25 Nov 2026, 14:32" */
+function formatDateTime(value: string): string {
+  return new Date(value.replace(" ", "T")).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 /**
  * Settings > pick employees, open TimeMint in this browser and read their time adjustment history with
@@ -11,6 +22,8 @@ import type { Employee, FixHistoryEmployeeResult } from "@/lib/types";
  */
 export default function FixHistorySection() {
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [groups, setGroups] = useState<EmployeeGroup[]>([]);
+  const [groupUpdated, setGroupUpdated] = useState<Map<number | null, string>>(new Map());
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +43,38 @@ export default function FixHistorySection() {
         setEmployees((await res.json()) as Employee[]);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Something went wrong"));
+    fetch("/api/employee-groups")
+      .then(async (res) => (res.ok ? setGroups((await res.json()) as EmployeeGroup[]) : undefined))
+      .catch(() => {});
+    fetch("/api/timemint/history-last-updated")
+      .then(async (res) => (res.ok ? ((await res.json()) as GroupLastUpdated[]) : []))
+      .then((rows) => setGroupUpdated(new Map(rows.map((r) => [r.group_id, r.last_updated]))))
+      .catch(() => {});
   }, []);
+
+  // Employees grouped by group_id, in employee_groups' own (name) order but with "No group" always
+  // last; a group with no visible employee is left out, and an employee whose group isn't in the
+  // list falls back to "No group".
+  const grouped = useMemo(() => {
+    const byGroup = new Map<number | null, Employee[]>();
+    for (const e of employees) {
+      const key = groups.some((g) => g.id === e.group_id) ? e.group_id : null;
+      byGroup.set(key, [...(byGroup.get(key) ?? []), e]);
+    }
+    const orderedGroups = [...groups].sort((a, b) => {
+      const aLast = a.name === "No group";
+      const bLast = b.name === "No group";
+      return aLast === bLast ? 0 : aLast ? 1 : -1;
+    });
+    const ordered: { group: EmployeeGroup | null; members: Employee[] }[] = [];
+    for (const g of orderedGroups) {
+      const members = byGroup.get(g.id);
+      if (members) ordered.push({ group: g, members });
+    }
+    const ungrouped = byGroup.get(null);
+    if (ungrouped) ordered.push({ group: null, members: ungrouped });
+    return ordered;
+  }, [employees, groups]);
 
   // Set here because React refuses to render a javascript: address.
   useEffect(() => {
@@ -131,6 +175,16 @@ export default function FixHistorySection() {
     setSelected(next);
   }
 
+  function toggleGroup(members: Employee[]) {
+    const allIn = members.every((e) => selected.has(e.id));
+    const next = new Set(selected);
+    for (const e of members) {
+      if (allIn) next.delete(e.id);
+      else next.add(e.id);
+    }
+    setSelected(next);
+  }
+
   const allSelected = employees.length > 0 && selected.size === employees.length;
 
   return (
@@ -169,19 +223,40 @@ export default function FixHistorySection() {
             1. Select employees ({selected.size}/{employees.length})
           </span>
         </label>
-        <div className="max-h-64 divide-y divide-gray-100 overflow-y-auto">
-          {employees.map((e) => (
-            <label key={e.id} className="flex items-center gap-3 px-3 py-2">
-              <input
-                type="checkbox"
-                checked={selected.has(e.id)}
-                onChange={() => toggle(e.id)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
-              <span className="text-sm text-gray-900">{e.name}</span>
-              <span className="text-xs text-gray-500">{e.emp_code}</span>
-            </label>
-          ))}
+        <div className="max-h-96 divide-y divide-gray-100 overflow-y-auto">
+          {grouped.map(({ group, members }) => {
+            const key = group?.id ?? "none";
+            const updatedAt = groupUpdated.get(group?.id ?? null);
+            const groupAllSelected = members.every((e) => selected.has(e.id));
+            return (
+              <div key={key}>
+                <label className="flex items-center gap-3 bg-gray-50 px-3 py-1.5">
+                  <input
+                    type="checkbox"
+                    checked={groupAllSelected}
+                    onChange={() => toggleGroup(members)}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <span className="text-xs font-semibold text-gray-700">
+                    {group?.name ?? "No group"} ({members.filter((e) => selected.has(e.id)).length}/{members.length})
+                  </span>
+                  {updatedAt && <span className="text-xs text-gray-400">updated {formatDateTime(updatedAt)}</span>}
+                </label>
+                {members.map((e) => (
+                  <label key={e.id} className="flex items-center gap-3 px-3 py-2 pl-8">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(e.id)}
+                      onChange={() => toggle(e.id)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <span className="text-sm text-gray-900">{e.name}</span>
+                    <span className="text-xs text-gray-500">{e.emp_code}</span>
+                  </label>
+                ))}
+              </div>
+            );
+          })}
         </div>
       </div>
 
