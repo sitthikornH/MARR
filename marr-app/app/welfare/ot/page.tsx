@@ -83,7 +83,7 @@ function FormView() {
       </div>
 
       <div className="mx-auto max-w-[297mm] bg-white p-6 text-[11px] leading-tight text-gray-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
-        <p className="text-center text-xl font-bold tracking-wide">OVER TIME</p>
+        <p className="text-center text-xl font-bold tracking-wide">Over Time &amp; Work on Holiday</p>
 
         <div className="mt-4 grid grid-cols-[1fr_auto] gap-x-8 gap-y-1">
           <p>
