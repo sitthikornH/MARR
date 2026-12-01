@@ -249,10 +249,11 @@ CREATE TABLE IF NOT EXISTS users (
   must_change_password TINYINT(1) NOT NULL DEFAULT 1,
   failed_attempts INT NOT NULL DEFAULT 0,
   locked_until DATETIME NULL,
-  -- The next 8 columns only apply to role='supervisor'; each is an independent toggle an admin sets
+  -- The next 9 columns only apply to role='supervisor'; each is an independent toggle an admin sets
   -- per account on Settings > Supervisors (not a fixed set of presets).
   can_manage_employees TINYINT(1) NOT NULL DEFAULT 0, -- full Employees-page access, like an admin
   can_manage_time_adjustment_history TINYINT(1) NOT NULL DEFAULT 0, -- Settings > Time Adjustment History access
+  can_delete_employees TINYINT(1) NOT NULL DEFAULT 0, -- may delete an employee record (DELETE /api/employees/[id]), still scoped to canManageEmployeeRecord
   -- One group-access pair per report form: NULL + *_all=0 = sees nobody via that report (the safe
   -- default for a new account); *_all=1 = every employee group, regardless of *_group_id; otherwise
   -- scoped to employee_groups.id = *_group_id. Several supervisor logins may share the same group.
@@ -305,6 +306,9 @@ CREATE TABLE IF NOT EXISTS users (
 --   ADD COLUMN mileage_all TINYINT(1) NOT NULL DEFAULT 0 AFTER mileage_group_id,
 --   ADD CONSTRAINT fk_users_allowance_group FOREIGN KEY (allowance_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL,
 --   ADD CONSTRAINT fk_users_mileage_group FOREIGN KEY (mileage_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL;
+-- Upgrade for databases whose users predates can_delete_employees (added 2026-12-01 so deleting an
+-- employee record can be granted to a supervisor independently of can_manage_employees; run once):
+-- ALTER TABLE users ADD COLUMN can_delete_employees TINYINT(1) NOT NULL DEFAULT 0 AFTER can_manage_time_adjustment_history;
 
 CREATE TABLE IF NOT EXISTS sessions (
   id INT AUTO_INCREMENT PRIMARY KEY,

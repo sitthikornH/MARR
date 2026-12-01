@@ -17,11 +17,12 @@ async function loadOne(id: number): Promise<SupervisorAccount | null> {
 }
 
 /**
- * PUT { can_manage_employees, can_manage_time_adjustment_history, timemint, ot, fixed_time,
- * allowance, mileage } (admin): sets this supervisor's permissions. Each is independent — not a
- * fixed set of presets — so an admin picks exactly the combination a given account needs. For each
- * of the 5 report accesses, `all: true` overrides `group_id` (normalized to null); otherwise
- * `group_id` must name an existing employee group, or be null (sees nobody via that report).
+ * PUT { can_manage_employees, can_manage_time_adjustment_history, can_delete_employees, timemint,
+ * ot, fixed_time, allowance, mileage } (admin): sets this supervisor's permissions. Each is
+ * independent — not a fixed set of presets — so an admin picks exactly the combination a given
+ * account needs. For each of the 5 report accesses, `all: true` overrides `group_id` (normalized to
+ * null); otherwise `group_id` must name an existing employee group, or be null (sees nobody via
+ * that report).
  */
 export async function PUT(request: NextRequest, { params }: RouteParams): Promise<NextResponse<SupervisorAccount | ApiError>> {
   const gate = await requireAuth(request, { admin: true });
@@ -33,6 +34,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
   if (
     typeof body.can_manage_employees !== "boolean" ||
     typeof body.can_manage_time_adjustment_history !== "boolean" ||
+    typeof body.can_delete_employees !== "boolean" ||
     !isReportAccess(body.timemint) ||
     !isReportAccess(body.ot) ||
     !isReportAccess(body.fixed_time) ||
@@ -42,7 +44,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
     return NextResponse.json(
       {
         error:
-          "can_manage_employees, can_manage_time_adjustment_history (booleans) and timemint, ot, fixed_time, allowance, mileage ({ group_id, all }) are required",
+          "can_manage_employees, can_manage_time_adjustment_history, can_delete_employees (booleans) and timemint, ot, fixed_time, allowance, mileage ({ group_id, all }) are required",
       },
       { status: 400 }
     );
@@ -63,13 +65,14 @@ export async function PUT(request: NextRequest, { params }: RouteParams): Promis
     }
 
     const result = await execute(
-      `UPDATE users SET can_manage_employees = ?, can_manage_time_adjustment_history = ?,
+      `UPDATE users SET can_manage_employees = ?, can_manage_time_adjustment_history = ?, can_delete_employees = ?,
               timemint_group_id = ?, timemint_all = ?, ot_group_id = ?, ot_all = ?, fixed_time_group_id = ?, fixed_time_all = ?,
               allowance_group_id = ?, allowance_all = ?, mileage_group_id = ?, mileage_all = ?
        WHERE id = ? AND role = 'supervisor'`,
       [
         body.can_manage_employees,
         body.can_manage_time_adjustment_history,
+        body.can_delete_employees,
         timemint.group_id,
         timemint.all,
         ot.group_id,

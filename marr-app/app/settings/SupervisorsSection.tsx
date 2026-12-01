@@ -22,6 +22,7 @@ function permissionsOf(s: SupervisorAccount): SupervisorPermissionsUpdate {
   return {
     can_manage_employees: s.can_manage_employees,
     can_manage_time_adjustment_history: s.can_manage_time_adjustment_history,
+    can_delete_employees: s.can_delete_employees,
     timemint: s.timemint,
     ot: s.ot,
     fixed_time: s.fixed_time,
@@ -34,6 +35,7 @@ const NO_ACCESS: ReportAccess = { group_id: null, all: false };
 const EMPTY_PERMISSIONS: SupervisorPermissionsUpdate = {
   can_manage_employees: false,
   can_manage_time_adjustment_history: false,
+  can_delete_employees: false,
   timemint: NO_ACCESS,
   ot: NO_ACCESS,
   fixed_time: NO_ACCESS,
@@ -255,6 +257,15 @@ export default function SupervisorsSection() {
             className="h-4 w-4 rounded border-gray-300"
           />
         </label>
+        <label className="flex flex-col items-center gap-1">
+          <span className="text-xs font-medium text-gray-600">Delete Employee</span>
+          <input
+            type="checkbox"
+            checked={newPermissions.can_delete_employees}
+            onChange={(e) => setNewPermissions({ ...newPermissions, can_delete_employees: e.target.checked })}
+            className="h-4 w-4 rounded border-gray-300"
+          />
+        </label>
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-gray-600">TimeMint</span>
           <AccessSelect
@@ -316,6 +327,7 @@ export default function SupervisorsSection() {
                 <th className="px-3 py-2">Username</th>
                 <th className="px-3 py-2 text-center">Employees</th>
                 <th className="px-3 py-2 text-center">Time Adj. &amp; OT History</th>
+                <th className="px-3 py-2 text-center">Delete Employee</th>
                 <th className="px-3 py-2 text-center">TimeMint</th>
                 <th className="px-3 py-2 text-center">SheetOver Time</th>
                 <th className="px-3 py-2 text-center">Sheet fixed time request</th>
@@ -346,6 +358,15 @@ export default function SupervisorsSection() {
                       onChange={(e) =>
                         handlePermissionChange(s, { can_manage_time_adjustment_history: e.target.checked })
                       }
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <input
+                      type="checkbox"
+                      checked={s.can_delete_employees}
+                      disabled={busyId === s.id}
+                      onChange={(e) => handlePermissionChange(s, { can_delete_employees: e.target.checked })}
                       className="h-4 w-4 rounded border-gray-300"
                     />
                   </td>
@@ -414,7 +435,7 @@ export default function SupervisorsSection() {
               ))}
               {supervisors.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-3 py-4 text-center text-gray-400">
+                  <td colSpan={11} className="px-3 py-4 text-center text-gray-400">
                     No supervisors yet.
                   </td>
                 </tr>

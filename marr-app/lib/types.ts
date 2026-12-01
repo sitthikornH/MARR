@@ -37,6 +37,7 @@ export interface SupervisorAccount {
   locked: boolean;
   can_manage_employees: boolean; // full Employees-page access, like an admin
   can_manage_time_adjustment_history: boolean; // Settings > Time Adjustment History access
+  can_delete_employees: boolean; // may delete an employee record, independently of can_manage_employees
   timemint: ReportAccess;
   ot: ReportAccess;
   fixed_time: ReportAccess;
@@ -48,6 +49,7 @@ export type SupervisorPermissionsUpdate = Pick<
   SupervisorAccount,
   | "can_manage_employees"
   | "can_manage_time_adjustment_history"
+  | "can_delete_employees"
   | "timemint"
   | "ot"
   | "fixed_time"
@@ -320,6 +322,7 @@ export interface AuthUser {
   // Meaningful only when role === 'supervisor'; see SupervisorAccount's ReportAccess fields.
   can_manage_employees: boolean;
   can_manage_time_adjustment_history: boolean;
+  can_delete_employees: boolean;
   timemint_group_id: number | null;
   timemint_all: boolean;
   ot_group_id: number | null;

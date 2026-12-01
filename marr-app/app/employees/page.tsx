@@ -58,6 +58,7 @@ export default function EmployeesPage() {
   const [accountMessage, setAccountMessage] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
 
   async function loadEmployees() {
     setLoading(true);
@@ -82,7 +83,10 @@ export default function EmployeesPage() {
       .catch(() => {});
     fetch("/api/auth/me")
       .then((res) => (res.ok ? (res.json() as Promise<AuthUser>) : null))
-      .then((me) => setIsAdmin(me?.role === "admin"))
+      .then((me) => {
+        setIsAdmin(me?.role === "admin");
+        setCanDelete(me?.role === "admin" || Boolean(me?.can_delete_employees));
+      })
       .catch(() => {});
   }, []);
 
@@ -520,7 +524,7 @@ export default function EmployeesPage() {
                       >
                         {updatingId === employee.id ? "Updating..." : "Update"}
                       </button>
-                      {isAdmin && (
+                      {canDelete && (
                         <button
                           onClick={() => handleDelete(employee.id)}
                           disabled={deletingId === employee.id}

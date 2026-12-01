@@ -66,7 +66,7 @@ export async function getAuth(request: NextRequest): Promise<AuthUser | null> {
   const tokenHash = sha256(token);
   const rows = await query<RowDataPacket[]>(
     `SELECT u.id, u.username, u.role, u.employee_id, u.must_change_password, e.name AS employee_name,
-            u.can_manage_employees, u.can_manage_time_adjustment_history,
+            u.can_manage_employees, u.can_manage_time_adjustment_history, u.can_delete_employees,
             u.timemint_group_id, u.timemint_all, u.ot_group_id, u.ot_all, u.fixed_time_group_id, u.fixed_time_all,
             u.allowance_group_id, u.allowance_all, u.mileage_group_id, u.mileage_all
      FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN employees e ON e.id = u.employee_id
@@ -85,6 +85,7 @@ export async function getAuth(request: NextRequest): Promise<AuthUser | null> {
     must_change_password: Boolean(row.must_change_password),
     can_manage_employees: Boolean(row.can_manage_employees),
     can_manage_time_adjustment_history: Boolean(row.can_manage_time_adjustment_history),
+    can_delete_employees: Boolean(row.can_delete_employees),
     timemint_group_id: row.timemint_group_id,
     timemint_all: Boolean(row.timemint_all),
     ot_group_id: row.ot_group_id,
@@ -105,12 +106,18 @@ type Gate = { auth: AuthUser } | { response: NextResponse<ApiError> };
  *   const gate = await requireAuth(request, { admin: true });
  *   if ("response" in gate) return gate.response;
  * Users who still have to change their first password are blocked unless allowMustChange is set.
- * `employees`/`timeAdjustmentHistory` also let through a supervisor with that permission (see
- * canManageEmployees/canManageTimeAdjustmentHistory below).
+ * `employees`/`timeAdjustmentHistory`/`deleteEmployees` also let through a supervisor with that
+ * permission (see canManageEmployees/canManageTimeAdjustmentHistory/canDeleteEmployees below).
  */
 export async function requireAuth(
   request: NextRequest,
-  options: { admin?: boolean; employees?: boolean; timeAdjustmentHistory?: boolean; allowMustChange?: boolean } = {}
+  options: {
+    admin?: boolean;
+    employees?: boolean;
+    timeAdjustmentHistory?: boolean;
+    deleteEmployees?: boolean;
+    allowMustChange?: boolean;
+  } = {}
 ): Promise<Gate> {
   const auth = await getAuth(request);
   if (!auth) return { response: NextResponse.json({ error: "Please log in" }, { status: 401 }) };
@@ -124,6 +131,9 @@ export async function requireAuth(
     return { response: NextResponse.json({ error: "Admin only" }, { status: 403 }) };
   }
   if (options.timeAdjustmentHistory && !canManageTimeAdjustmentHistory(auth)) {
+    return { response: NextResponse.json({ error: "Admin only" }, { status: 403 }) };
+  }
+  if (options.deleteEmployees && !canDeleteEmployees(auth)) {
     return { response: NextResponse.json({ error: "Admin only" }, { status: 403 }) };
   }
   return { auth };
@@ -144,6 +154,12 @@ export function canManageEmployees(auth: AuthUser): boolean {
 /** A supervisor granted the Time Adjustment History permission (Settings > Supervisors). */
 export function canManageTimeAdjustmentHistory(auth: AuthUser): boolean {
   return auth.role === "admin" || (auth.role === "supervisor" && auth.can_manage_time_adjustment_history);
+}
+
+/** A supervisor granted the "delete employee record" permission (Settings > Supervisors),
+ *  independently of can_manage_employees. Still scoped per record by canManageEmployeeRecord. */
+export function canDeleteEmployees(auth: AuthUser): boolean {
+  return auth.role === "admin" || (auth.role === "supervisor" && auth.can_delete_employees);
 }
 
 async function isInGroup(employeeId: number, groupId: number): Promise<boolean> {

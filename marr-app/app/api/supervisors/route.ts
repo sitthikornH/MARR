@@ -38,11 +38,11 @@ export async function GET(request: NextRequest): Promise<NextResponse<Supervisor
 }
 
 /**
- * POST { username, password, can_manage_employees?, can_manage_time_adjustment_history?, timemint?,
- * ot?, fixed_time?, allowance?, mileage? } (admin): creates a supervisor account,
- * must_change_password forced. The permissions are optional — each defaults to off / "sees nobody
- * via this report" when omitted, same as a brand-new account always has, but can be set right away
- * instead of only afterward.
+ * POST { username, password, can_manage_employees?, can_manage_time_adjustment_history?,
+ * can_delete_employees?, timemint?, ot?, fixed_time?, allowance?, mileage? } (admin): creates a
+ * supervisor account, must_change_password forced. The permissions are optional — each defaults to
+ * off / "sees nobody via this report" when omitted, same as a brand-new account always has, but can
+ * be set right away instead of only afterward.
  */
 export async function POST(request: NextRequest): Promise<NextResponse<SupervisorAccount | ApiError>> {
   const gate = await requireAuth(request, { admin: true });
@@ -53,6 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
       password?: unknown;
       can_manage_employees?: unknown;
       can_manage_time_adjustment_history?: unknown;
+      can_delete_employees?: unknown;
       timemint?: unknown;
       ot?: unknown;
       fixed_time?: unknown;
@@ -64,6 +65,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
     const canManageEmployees = body.can_manage_employees === undefined ? false : body.can_manage_employees;
     const canManageTimeAdjustmentHistory =
       body.can_manage_time_adjustment_history === undefined ? false : body.can_manage_time_adjustment_history;
+    const canDeleteEmployees = body.can_delete_employees === undefined ? false : body.can_delete_employees;
     const timemintInput = body.timemint === undefined ? NO_REPORT_ACCESS : body.timemint;
     const otInput = body.ot === undefined ? NO_REPORT_ACCESS : body.ot;
     const fixedTimeInput = body.fixed_time === undefined ? NO_REPORT_ACCESS : body.fixed_time;
@@ -79,6 +81,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
     if (
       typeof canManageEmployees !== "boolean" ||
       typeof canManageTimeAdjustmentHistory !== "boolean" ||
+      typeof canDeleteEmployees !== "boolean" ||
       !isReportAccess(timemintInput) ||
       !isReportAccess(otInput) ||
       !isReportAccess(fixedTimeInput) ||
@@ -88,7 +91,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
       return NextResponse.json(
         {
           error:
-            "can_manage_employees, can_manage_time_adjustment_history (booleans) and timemint, ot, fixed_time, allowance, mileage ({ group_id, all }) must be valid when given",
+            "can_manage_employees, can_manage_time_adjustment_history, can_delete_employees (booleans) and timemint, ot, fixed_time, allowance, mileage ({ group_id, all }) must be valid when given",
         },
         { status: 400 }
       );
@@ -108,15 +111,16 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
 
     const result = await execute(
       `INSERT INTO users (employee_id, username, password_hash, role, must_change_password,
-              can_manage_employees, can_manage_time_adjustment_history,
+              can_manage_employees, can_manage_time_adjustment_history, can_delete_employees,
               timemint_group_id, timemint_all, ot_group_id, ot_all, fixed_time_group_id, fixed_time_all,
               allowance_group_id, allowance_all, mileage_group_id, mileage_all)
-       VALUES (NULL, ?, ?, 'supervisor', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (NULL, ?, ?, 'supervisor', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         username,
         await hashPassword(password),
         canManageEmployees,
         canManageTimeAdjustmentHistory,
+        canDeleteEmployees,
         timemint.group_id,
         timemint.all,
         ot.group_id,
