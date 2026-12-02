@@ -255,26 +255,37 @@ CREATE TABLE IF NOT EXISTS users (
   can_manage_time_adjustment_history TINYINT(1) NOT NULL DEFAULT 0, -- Settings > Time Adjustment History access
   can_delete_employees TINYINT(1) NOT NULL DEFAULT 0, -- may delete an employee record (DELETE /api/employees/[id]), still scoped to canManageEmployeeRecord
   -- One group-access pair per report form: NULL + *_all=0 = sees nobody via that report (the safe
-  -- default for a new account); *_all=1 = every employee group, regardless of *_group_id; otherwise
-  -- scoped to employee_groups.id = *_group_id. Several supervisor logins may share the same group.
+  -- default for a new account); *_all=1 = every employee group, regardless of *_group_id/*_group_id2;
+  -- otherwise scoped to employee_groups.id = *_group_id, plus *_group_id2 when a second group is also
+  -- granted (NULL when only one group, or none, is granted). Several supervisor logins may share a group.
   timemint_group_id INT NULL,
+  timemint_group_id2 INT NULL,
   timemint_all TINYINT(1) NOT NULL DEFAULT 0,
   ot_group_id INT NULL,
+  ot_group_id2 INT NULL,
   ot_all TINYINT(1) NOT NULL DEFAULT 0,
   fixed_time_group_id INT NULL,
+  fixed_time_group_id2 INT NULL,
   fixed_time_all TINYINT(1) NOT NULL DEFAULT 0,
   allowance_group_id INT NULL,
+  allowance_group_id2 INT NULL,
   allowance_all TINYINT(1) NOT NULL DEFAULT 0,
   mileage_group_id INT NULL,
+  mileage_group_id2 INT NULL,
   mileage_all TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_users_employee FOREIGN KEY (employee_id)
     REFERENCES employees(id) ON DELETE CASCADE,
   CONSTRAINT fk_users_timemint_group FOREIGN KEY (timemint_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL,
+  CONSTRAINT fk_users_timemint_group2 FOREIGN KEY (timemint_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
   CONSTRAINT fk_users_ot_group FOREIGN KEY (ot_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL,
+  CONSTRAINT fk_users_ot_group2 FOREIGN KEY (ot_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
   CONSTRAINT fk_users_fixed_time_group FOREIGN KEY (fixed_time_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL,
+  CONSTRAINT fk_users_fixed_time_group2 FOREIGN KEY (fixed_time_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
   CONSTRAINT fk_users_allowance_group FOREIGN KEY (allowance_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL,
-  CONSTRAINT fk_users_mileage_group FOREIGN KEY (mileage_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL
+  CONSTRAINT fk_users_allowance_group2 FOREIGN KEY (allowance_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
+  CONSTRAINT fk_users_mileage_group FOREIGN KEY (mileage_group_id) REFERENCES employee_groups(id) ON DELETE SET NULL,
+  CONSTRAINT fk_users_mileage_group2 FOREIGN KEY (mileage_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL
 );
 -- Upgrade for databases whose users predates the 2 supervisor-permission columns above (run once):
 -- ALTER TABLE users
@@ -309,6 +320,20 @@ CREATE TABLE IF NOT EXISTS users (
 -- Upgrade for databases whose users predates can_delete_employees (added 2026-12-01 so deleting an
 -- employee record can be granted to a supervisor independently of can_manage_employees; run once):
 -- ALTER TABLE users ADD COLUMN can_delete_employees TINYINT(1) NOT NULL DEFAULT 0 AFTER can_manage_time_adjustment_history;
+-- Upgrade for databases whose users predates the *_group_id2 columns (added 2026-12-02 so a
+-- supervisor can be granted two employee groups per report form, e.g. "O&M" + "Biomass", instead of
+-- only one or "all"; run once):
+-- ALTER TABLE users
+--   ADD COLUMN timemint_group_id2 INT NULL AFTER timemint_group_id,
+--   ADD COLUMN ot_group_id2 INT NULL AFTER ot_group_id,
+--   ADD COLUMN fixed_time_group_id2 INT NULL AFTER fixed_time_group_id,
+--   ADD COLUMN allowance_group_id2 INT NULL AFTER allowance_group_id,
+--   ADD COLUMN mileage_group_id2 INT NULL AFTER mileage_group_id,
+--   ADD CONSTRAINT fk_users_timemint_group2 FOREIGN KEY (timemint_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
+--   ADD CONSTRAINT fk_users_ot_group2 FOREIGN KEY (ot_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
+--   ADD CONSTRAINT fk_users_fixed_time_group2 FOREIGN KEY (fixed_time_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
+--   ADD CONSTRAINT fk_users_allowance_group2 FOREIGN KEY (allowance_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL,
+--   ADD CONSTRAINT fk_users_mileage_group2 FOREIGN KEY (mileage_group_id2) REFERENCES employee_groups(id) ON DELETE SET NULL;
 
 CREATE TABLE IF NOT EXISTS sessions (
   id INT AUTO_INCREMENT PRIMARY KEY,

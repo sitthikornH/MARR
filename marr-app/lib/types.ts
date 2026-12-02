@@ -21,9 +21,12 @@ export interface EmployeeGroup {
 }
 
 /** One report form's visibility for a supervisor account: every employee group (`all`), or only
- *  `group_id`'s (null + not `all` = sees nobody via this report, the safe default for a new account). */
+ *  `group_id`'s employees, plus `group_id2`'s when a second group is also granted (null + not `all`
+ *  = sees nobody via this report, the safe default for a new account; `group_id2` is only meaningful
+ *  when `group_id` is set). */
 export interface ReportAccess {
   group_id: number | null;
+  group_id2: number | null;
   all: boolean;
 }
 
@@ -324,14 +327,19 @@ export interface AuthUser {
   can_manage_time_adjustment_history: boolean;
   can_delete_employees: boolean;
   timemint_group_id: number | null;
+  timemint_group_id2: number | null;
   timemint_all: boolean;
   ot_group_id: number | null;
+  ot_group_id2: number | null;
   ot_all: boolean;
   fixed_time_group_id: number | null;
+  fixed_time_group_id2: number | null;
   fixed_time_all: boolean;
   allowance_group_id: number | null;
+  allowance_group_id2: number | null;
   allowance_all: boolean;
   mileage_group_id: number | null;
+  mileage_group_id2: number | null;
   mileage_all: boolean;
 }
 

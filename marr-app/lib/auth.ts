@@ -67,8 +67,11 @@ export async function getAuth(request: NextRequest): Promise<AuthUser | null> {
   const rows = await query<RowDataPacket[]>(
     `SELECT u.id, u.username, u.role, u.employee_id, u.must_change_password, e.name AS employee_name,
             u.can_manage_employees, u.can_manage_time_adjustment_history, u.can_delete_employees,
-            u.timemint_group_id, u.timemint_all, u.ot_group_id, u.ot_all, u.fixed_time_group_id, u.fixed_time_all,
-            u.allowance_group_id, u.allowance_all, u.mileage_group_id, u.mileage_all
+            u.timemint_group_id, u.timemint_group_id2, u.timemint_all,
+            u.ot_group_id, u.ot_group_id2, u.ot_all,
+            u.fixed_time_group_id, u.fixed_time_group_id2, u.fixed_time_all,
+            u.allowance_group_id, u.allowance_group_id2, u.allowance_all,
+            u.mileage_group_id, u.mileage_group_id2, u.mileage_all
      FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN employees e ON e.id = u.employee_id
      WHERE s.token_hash = ? AND s.expires_at > NOW() AND s.last_active_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)`,
     [tokenHash, IDLE_TIMEOUT_MINUTES]
@@ -87,14 +90,19 @@ export async function getAuth(request: NextRequest): Promise<AuthUser | null> {
     can_manage_time_adjustment_history: Boolean(row.can_manage_time_adjustment_history),
     can_delete_employees: Boolean(row.can_delete_employees),
     timemint_group_id: row.timemint_group_id,
+    timemint_group_id2: row.timemint_group_id2,
     timemint_all: Boolean(row.timemint_all),
     ot_group_id: row.ot_group_id,
+    ot_group_id2: row.ot_group_id2,
     ot_all: Boolean(row.ot_all),
     fixed_time_group_id: row.fixed_time_group_id,
+    fixed_time_group_id2: row.fixed_time_group_id2,
     fixed_time_all: Boolean(row.fixed_time_all),
     allowance_group_id: row.allowance_group_id,
+    allowance_group_id2: row.allowance_group_id2,
     allowance_all: Boolean(row.allowance_all),
     mileage_group_id: row.mileage_group_id,
+    mileage_group_id2: row.mileage_group_id2,
     mileage_all: Boolean(row.mileage_all),
   };
 }
@@ -162,14 +170,6 @@ export function canDeleteEmployees(auth: AuthUser): boolean {
   return auth.role === "admin" || (auth.role === "supervisor" && auth.can_delete_employees);
 }
 
-async function isInGroup(employeeId: number, groupId: number): Promise<boolean> {
-  const rows = await query<RowDataPacket[]>("SELECT 1 FROM employees WHERE id = ? AND group_id = ?", [
-    employeeId,
-    groupId,
-  ]);
-  return rows.length > 0;
-}
-
 async function isInAnyGroup(employeeId: number, groupIds: number[]): Promise<boolean> {
   if (groupIds.length === 0) return false;
   const rows = await query<RowDataPacket[]>(
@@ -181,12 +181,17 @@ async function isInAnyGroup(employeeId: number, groupIds: number[]): Promise<boo
 
 export type SupervisedReport = "timemint" | "ot" | "fixed_time" | "allowance" | "mileage";
 
-function reportAccess(auth: AuthUser, report: SupervisedReport): { groupId: number | null; all: boolean } {
-  if (report === "timemint") return { groupId: auth.timemint_group_id, all: auth.timemint_all };
-  if (report === "ot") return { groupId: auth.ot_group_id, all: auth.ot_all };
-  if (report === "fixed_time") return { groupId: auth.fixed_time_group_id, all: auth.fixed_time_all };
-  if (report === "allowance") return { groupId: auth.allowance_group_id, all: auth.allowance_all };
-  return { groupId: auth.mileage_group_id, all: auth.mileage_all };
+function reportAccess(
+  auth: AuthUser,
+  report: SupervisedReport
+): { groupId: number | null; groupId2: number | null; all: boolean } {
+  if (report === "timemint") return { groupId: auth.timemint_group_id, groupId2: auth.timemint_group_id2, all: auth.timemint_all };
+  if (report === "ot") return { groupId: auth.ot_group_id, groupId2: auth.ot_group_id2, all: auth.ot_all };
+  if (report === "fixed_time")
+    return { groupId: auth.fixed_time_group_id, groupId2: auth.fixed_time_group_id2, all: auth.fixed_time_all };
+  if (report === "allowance")
+    return { groupId: auth.allowance_group_id, groupId2: auth.allowance_group_id2, all: auth.allowance_all };
+  return { groupId: auth.mileage_group_id, groupId2: auth.mileage_group_id2, all: auth.mileage_all };
 }
 
 /**
@@ -194,7 +199,8 @@ function reportAccess(auth: AuthUser, report: SupervisedReport): { groupId: numb
  * view (TimeMint, OT, Fixed Time Request, Allowance Report, Mileage) — everywhere else keeps using
  * canAccessEmployee (e.g. Welfare Summary, /api/employees/[id] without can_manage_employees). A
  * supervisor granted "all" for that report (Settings > Supervisors) sees every employee there; one
- * granted a specific group sees only employees in it; one granted neither sees nobody via that report.
+ * granted a specific group (or two, via a second group) sees only employees in them; one granted
+ * neither sees nobody via that report.
  */
 export async function canAccessSupervisedEmployee(
   auth: AuthUser,
@@ -203,10 +209,10 @@ export async function canAccessSupervisedEmployee(
 ): Promise<boolean> {
   if (canAccessEmployee(auth, employeeId)) return true;
   if (auth.role !== "supervisor") return false;
-  const { groupId, all } = reportAccess(auth, report);
+  const { groupId, groupId2, all } = reportAccess(auth, report);
   if (all) return true;
-  if (groupId === null) return false;
-  return isInGroup(employeeId, groupId);
+  const groupIds = [groupId, groupId2].filter((g): g is number => g !== null);
+  return isInAnyGroup(employeeId, groupIds);
 }
 
 /**
@@ -240,7 +246,9 @@ export function supervisorGroupFilter(auth: AuthUser): { allowAll: boolean; grou
     reportAccess(auth, "mileage"),
   ];
   if (accesses.some((a) => a.all)) return { allowAll: true, groupIds: [] };
-  const groupIds = [...new Set(accesses.map((a) => a.groupId).filter((g): g is number => g !== null))];
+  const groupIds = [
+    ...new Set(accesses.flatMap((a) => [a.groupId, a.groupId2]).filter((g): g is number => g !== null)),
+  ];
   return { allowAll: false, groupIds };
 }
 

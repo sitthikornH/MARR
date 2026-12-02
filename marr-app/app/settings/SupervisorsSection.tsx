@@ -6,16 +6,19 @@ import type { EmployeeGroup, ReportAccess, SupervisorAccount, SupervisorPermissi
 const NONE_VALUE = ""; // sees nobody via this report
 const ALL_VALUE = "all"; // every employee group
 
-/** Encodes a ReportAccess as a single <select> value: "" (none), "all", or the group id. */
+/** Encodes a ReportAccess's primary group as a single <select> value: "" (none), "all", or the group id. */
 function accessValue(access: ReportAccess): string {
   if (access.all) return ALL_VALUE;
   return access.group_id === null ? NONE_VALUE : String(access.group_id);
 }
 
-function parseAccessValue(value: string): ReportAccess {
-  if (value === ALL_VALUE) return { group_id: null, all: true };
-  if (value === NONE_VALUE) return { group_id: null, all: false };
-  return { group_id: Number(value), all: false };
+/** Parses the primary <select>'s new value, keeping the existing second group unless the primary
+ *  selection no longer leaves room for one (None/All), or now collides with it. */
+function parsePrimaryValue(value: string, previous: ReportAccess): ReportAccess {
+  if (value === ALL_VALUE) return { group_id: null, group_id2: null, all: true };
+  if (value === NONE_VALUE) return { group_id: null, group_id2: null, all: false };
+  const groupId = Number(value);
+  return { group_id: groupId, group_id2: previous.group_id2 === groupId ? null : previous.group_id2, all: false };
 }
 
 function permissionsOf(s: SupervisorAccount): SupervisorPermissionsUpdate {
@@ -31,7 +34,7 @@ function permissionsOf(s: SupervisorAccount): SupervisorPermissionsUpdate {
   };
 }
 
-const NO_ACCESS: ReportAccess = { group_id: null, all: false };
+const NO_ACCESS: ReportAccess = { group_id: null, group_id2: null, all: false };
 const EMPTY_PERMISSIONS: SupervisorPermissionsUpdate = {
   can_manage_employees: false,
   can_manage_time_adjustment_history: false,
@@ -54,21 +57,42 @@ function AccessSelect({
   disabled?: boolean;
   onChange: (next: ReportAccess) => void;
 }) {
+  // A second group is only meaningful once a specific primary group is chosen (not None/All).
+  const showSecond = value.group_id !== null;
   return (
-    <select
-      value={accessValue(value)}
-      disabled={disabled}
-      onChange={(e) => onChange(parseAccessValue(e.target.value))}
-      className="rounded border border-gray-300 px-1 py-0.5 text-xs"
-    >
-      <option value={NONE_VALUE}>None</option>
-      <option value={ALL_VALUE}>All groups</option>
-      {groups.map((g) => (
-        <option key={g.id} value={g.id}>
-          {g.name}
-        </option>
-      ))}
-    </select>
+    <div className="flex flex-col items-center gap-1">
+      <select
+        value={accessValue(value)}
+        disabled={disabled}
+        onChange={(e) => onChange(parsePrimaryValue(e.target.value, value))}
+        className="rounded border border-gray-300 px-1 py-0.5 text-xs"
+      >
+        <option value={NONE_VALUE}>None</option>
+        <option value={ALL_VALUE}>All groups</option>
+        {groups.map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+      {showSecond && (
+        <select
+          value={value.group_id2 === null ? NONE_VALUE : String(value.group_id2)}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, group_id2: e.target.value === NONE_VALUE ? null : Number(e.target.value) })}
+          className="rounded border border-gray-300 px-1 py-0.5 text-[11px] text-gray-600"
+        >
+          <option value={NONE_VALUE}>+ (none)</option>
+          {groups
+            .filter((g) => g.id !== value.group_id)
+            .map((g) => (
+              <option key={g.id} value={g.id}>
+                + {g.name}
+              </option>
+            ))}
+        </select>
+      )}
+    </div>
   );
 }
 
@@ -209,10 +233,10 @@ export default function SupervisorsSection() {
         <h2 className="text-base font-semibold text-gray-900">Supervisors</h2>
         <p className="mt-1 text-sm text-gray-500">
           For each of TimeMint, OT &amp; Work on holiday, Fixed Time Request, Allowance Report, and
-          Mileage, grant this account a specific employee group, every group ("All groups"), or
-          none. Several accounts may share a group. The permissions below are independent toggles
-          an admin picks per account — set them to match any position (e.g. ADMIN-HR, ADMIN-ACC,
-          ADMIN-Project).
+          Mileage, grant this account a specific employee group (with an optional second group, e.g.
+          "O&amp;M" + "Biomass"), every group ("All groups"), or none. Several accounts may share a
+          group. The permissions below are independent toggles an admin picks per account — set
+          them to match any position (e.g. ADMIN-HR, ADMIN-ACC, ADMIN-Project).
         </p>
       </div>
 

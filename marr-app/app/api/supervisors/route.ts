@@ -102,9 +102,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
     const fixedTime: ReportAccess = normalizeReportAccess(fixedTimeInput);
     const allowance: ReportAccess = normalizeReportAccess(allowanceInput);
     const mileage: ReportAccess = normalizeReportAccess(mileageInput);
-    const groupIds = [timemint.group_id, ot.group_id, fixedTime.group_id, allowance.group_id, mileage.group_id].filter(
-      (g): g is number => g !== null
-    );
+    const groupIds = [timemint, ot, fixedTime, allowance, mileage]
+      .flatMap((a) => [a.group_id, a.group_id2])
+      .filter((g): g is number => g !== null);
     if (!(await groupIdsExist(groupIds))) {
       return NextResponse.json({ error: "No such employee group" }, { status: 400 });
     }
@@ -112,9 +112,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
     const result = await execute(
       `INSERT INTO users (employee_id, username, password_hash, role, must_change_password,
               can_manage_employees, can_manage_time_adjustment_history, can_delete_employees,
-              timemint_group_id, timemint_all, ot_group_id, ot_all, fixed_time_group_id, fixed_time_all,
-              allowance_group_id, allowance_all, mileage_group_id, mileage_all)
-       VALUES (NULL, ?, ?, 'supervisor', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              timemint_group_id, timemint_group_id2, timemint_all,
+              ot_group_id, ot_group_id2, ot_all,
+              fixed_time_group_id, fixed_time_group_id2, fixed_time_all,
+              allowance_group_id, allowance_group_id2, allowance_all,
+              mileage_group_id, mileage_group_id2, mileage_all)
+       VALUES (NULL, ?, ?, 'supervisor', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         username,
         await hashPassword(password),
@@ -122,14 +125,19 @@ export async function POST(request: NextRequest): Promise<NextResponse<Superviso
         canManageTimeAdjustmentHistory,
         canDeleteEmployees,
         timemint.group_id,
+        timemint.group_id2,
         timemint.all,
         ot.group_id,
+        ot.group_id2,
         ot.all,
         fixedTime.group_id,
+        fixedTime.group_id2,
         fixedTime.all,
         allowance.group_id,
+        allowance.group_id2,
         allowance.all,
         mileage.group_id,
+        mileage.group_id2,
         mileage.all,
       ]
     );
