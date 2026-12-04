@@ -12,6 +12,8 @@ interface ReportRow extends RowDataPacket, DayRuleRow {
   approver_code: string | null;
 }
 
+const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
+
 /**
  * GET ?employee_id=&month=&year= — the month's "Other Income for Allowance" data built from the
  * stored attendance_report rows (imported from TimeMint on /attendance/import).
@@ -34,7 +36,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
 
   try {
     const employees = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, work_shift FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday FROM employees WHERE id = ?",
       [employeeId]
     );
     if (employees.length === 0) {
@@ -77,6 +79,10 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
       if (superiors.length > 0) directSuperior = `${superiors[0].name} (${directSuperior})`;
     }
 
+    // The latest imported day's actual TimeMint shift/profile-derived start/end — no MARR override.
+    const shiftDay = [...rows].reverse().find((r) => r.start_work_at && r.get_off_work_at);
+    const workShift = shiftDay ? `${hhmm(shiftDay.start_work_at)}-${hhmm(shiftDay.get_off_work_at)}` : null;
+
     const report: AllowanceReport = {
       employee_id: employeeId,
       emp_code: employee.emp_code,
@@ -89,7 +95,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
       year,
       base_allowance: Number(employee.base_allowance),
       base_allowance_holiday: Number(employee.base_allowance_holiday),
-      work_shift: employee.work_shift,
+      work_shift: workShift,
       days,
       fixed_time_counts: fixedTimeCounts,
       imported_days: new Set(rows.map((r) => r.date)).size,

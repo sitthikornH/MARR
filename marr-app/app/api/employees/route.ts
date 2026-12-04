@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { canManageEmployees, requireAuth, supervisorGroupFilter } from "@/lib/auth";
 import { execute, query, type RowDataPacket } from "@/lib/db";
 import { isReturnHomeOption, RETURN_HOME_ERROR } from "@/lib/returnHome";
-import { isWorkShiftOption, WORK_SHIFT_ERROR } from "@/lib/workShift";
 import type { ApiError, Employee, NewEmployee } from "@/lib/types";
 
 /**
@@ -34,7 +33,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<Employee[]
       }
     }
     const rows = await query<RowDataPacket[]>(
-      `SELECT e.id, e.emp_code, e.name, e.base_allowance, e.base_allowance_holiday, e.base_ot_rate, e.return_home_rate, e.work_shift, e.group_id, e.created_at,
+      `SELECT e.id, e.emp_code, e.name, e.base_allowance, e.base_allowance_holiday, e.base_ot_rate, e.return_home_rate, e.group_id, e.created_at,
               u.username, u.role, u.password_hash IS NOT NULL AS has_password, u.locked_until > NOW() AS locked
        FROM employees e LEFT JOIN users u ON u.employee_id = e.id
        ${where}
@@ -49,7 +48,6 @@ export async function GET(request: NextRequest): Promise<NextResponse<Employee[]
       base_allowance_holiday: r.base_allowance_holiday,
       base_ot_rate: r.base_ot_rate,
       return_home_rate: r.return_home_rate,
-      work_shift: r.work_shift,
       group_id: r.group_id,
       created_at: r.created_at,
       account: hideAccount
@@ -70,7 +68,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Employee 
   if ("response" in gate) return gate.response;
   try {
     const body = (await request.json()) as Partial<NewEmployee>;
-    const { emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, work_shift } = body;
+    const { emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate } = body;
 
     if (
       !emp_code ||
@@ -78,13 +76,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<Employee 
       base_allowance === undefined ||
       base_allowance_holiday === undefined ||
       base_ot_rate === undefined ||
-      return_home_rate === undefined ||
-      work_shift === undefined
+      return_home_rate === undefined
     ) {
       return NextResponse.json(
         {
-          error:
-            "emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, and work_shift are required",
+          error: "emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, and return_home_rate are required",
         },
         { status: 400 }
       );
@@ -93,17 +89,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<Employee 
     if (!isReturnHomeOption(return_home_rate)) {
       return NextResponse.json({ error: RETURN_HOME_ERROR }, { status: 400 });
     }
-    if (!isWorkShiftOption(work_shift)) {
-      return NextResponse.json({ error: WORK_SHIFT_ERROR }, { status: 400 });
-    }
 
     const result = await execute(
-      "INSERT INTO employees (emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, work_shift) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, work_shift]
+      "INSERT INTO employees (emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate) VALUES (?, ?, ?, ?, ?, ?)",
+      [emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate]
     );
 
     const rows = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, work_shift, group_id, created_at FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, created_at FROM employees WHERE id = ?",
       [result.insertId]
     );
 

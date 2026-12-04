@@ -6,7 +6,6 @@ export interface Employee {
   base_allowance_holiday: number; // site allowance per worked holiday
   base_ot_rate: number;
   return_home_rate: number;
-  work_shift: string; // "08:00-17:00" | "08:30-17:30" (lib/workShift.ts) - used for late check-in
   group_id: number | null; // employee_groups.id this employee belongs to
   created_at: string;
   // Login account, only in the admin listing (GET /api/employees); null = no account yet
@@ -69,30 +68,18 @@ export interface EmployeeAccount {
 
 export type NewEmployee = Pick<
   Employee,
-  | "emp_code"
-  | "name"
-  | "base_allowance"
-  | "base_allowance_holiday"
-  | "base_ot_rate"
-  | "return_home_rate"
-  | "work_shift"
+  "emp_code" | "name" | "base_allowance" | "base_allowance_holiday" | "base_ot_rate" | "return_home_rate"
 >;
 
 export type EmployeeRatesUpdate = Pick<
   Employee,
-  "base_allowance" | "base_allowance_holiday" | "base_ot_rate" | "return_home_rate" | "work_shift" | "group_id"
+  "base_allowance" | "base_allowance_holiday" | "base_ot_rate" | "return_home_rate" | "group_id"
 >;
 
 export interface LocationRate {
   id: number;
   location_name: string;
   travel_fee: number;
-}
-
-/** The company's own declared holiday calendar, overriding TimeMint's own on the same date. */
-export interface CompanyHoliday {
-  date: string; // "2026-01-01"
-  name: string;
 }
 
 export type LeaveType = string;
@@ -241,7 +228,7 @@ export interface AllowanceReport {
   year: number;
   base_allowance: number; // site allowance per normal work day
   base_allowance_holiday: number; // site allowance per worked holiday
-  work_shift: string; // "08:00-17:00" | "08:30-17:30" (lib/workShift.ts)
+  work_shift: string | null; // "08:00 - 17:00", from the latest imported day's actual TimeMint shift/profile data
   days: AllowanceReportDay[];
   fixed_time_counts: Record<string, number>; // date -> count of approved time_adjustment_request rows
   imported_days: number; // dates in the month that have attendance_report rows

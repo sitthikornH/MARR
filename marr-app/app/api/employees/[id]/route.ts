@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { canAccessEmployee, canManageEmployeeRecord, canManageEmployees, forbidden, requireAuth } from "@/lib/auth";
 import { execute, query, type RowDataPacket } from "@/lib/db";
 import { isReturnHomeOption, RETURN_HOME_ERROR } from "@/lib/returnHome";
-import { isWorkShiftOption, WORK_SHIFT_ERROR } from "@/lib/workShift";
 import type { ApiError, Employee, EmployeeRatesUpdate } from "@/lib/types";
 
 interface RouteParams {
@@ -27,7 +26,7 @@ export async function GET(
     if (!allowed) return forbidden();
 
     const rows = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, work_shift, group_id, created_at FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, created_at FROM employees WHERE id = ?",
       [employeeId]
     );
 
@@ -75,14 +74,10 @@ export async function PUT(
     if (!isReturnHomeOption(body.return_home_rate)) {
       return NextResponse.json({ error: RETURN_HOME_ERROR }, { status: 400 });
     }
-    if (!isWorkShiftOption(body.work_shift)) {
-      return NextResponse.json({ error: WORK_SHIFT_ERROR }, { status: 400 });
-    }
     if (body.group_id !== null && !Number.isInteger(body.group_id)) {
       return NextResponse.json({ error: "group_id must be an employee group's id, or null" }, { status: 400 });
     }
     const [baseAllowance, baseAllowanceHoliday, baseOtRate, returnHomeRate] = rates as number[];
-    const workShift: string = body.work_shift;
     let groupId: number | null = null;
     if (body.group_id !== null) {
       const groups = await query<RowDataPacket[]>("SELECT id FROM employee_groups WHERE id = ?", [body.group_id]);
@@ -93,8 +88,8 @@ export async function PUT(
     }
 
     const result = await execute(
-      "UPDATE employees SET base_allowance = ?, base_allowance_holiday = ?, base_ot_rate = ?, return_home_rate = ?, work_shift = ?, group_id = ? WHERE id = ?",
-      [baseAllowance, baseAllowanceHoliday, baseOtRate, returnHomeRate, workShift, groupId, employeeId]
+      "UPDATE employees SET base_allowance = ?, base_allowance_holiday = ?, base_ot_rate = ?, return_home_rate = ?, group_id = ? WHERE id = ?",
+      [baseAllowance, baseAllowanceHoliday, baseOtRate, returnHomeRate, groupId, employeeId]
     );
 
     if (result.affectedRows === 0) {
@@ -102,7 +97,7 @@ export async function PUT(
     }
 
     const rows = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, work_shift, group_id, created_at FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, created_at FROM employees WHERE id = ?",
       [employeeId]
     );
     return NextResponse.json(rows[0] as Employee, { status: 200 });

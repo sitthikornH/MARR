@@ -24,17 +24,18 @@ CREATE TABLE IF NOT EXISTS employees (
   base_allowance_holiday DECIMAL(10,2) NOT NULL DEFAULT 0, -- site allowance per worked holiday; shown as "Allowance Holiday" on the Employees page
   base_ot_rate DECIMAL(10,2) NOT NULL DEFAULT 0,
   return_home_rate DECIMAL(10,2) NOT NULL DEFAULT 0,
-  work_shift VARCHAR(11) NOT NULL DEFAULT '08:00-17:00', -- "08:00-17:00" | "08:30-17:30" (lib/workShift.ts)
   group_id INT NULL, -- employee_groups.id; which named group this employee belongs to (defaults to 'No group' at creation), set on the Employees page
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_employees_group FOREIGN KEY (group_id) REFERENCES employee_groups(id) ON DELETE SET NULL
 );
--- Upgrade for databases whose employees predates work_shift (run once):
--- ALTER TABLE employees ADD COLUMN work_shift VARCHAR(11) NOT NULL DEFAULT '08:00-17:00' AFTER return_home_rate;
 -- Upgrade for databases whose employees predates group_id (run once; employee_groups must exist first):
--- ALTER TABLE employees ADD COLUMN group_id INT NULL AFTER work_shift;
+-- ALTER TABLE employees ADD COLUMN group_id INT NULL AFTER return_home_rate;
 -- ALTER TABLE employees ADD CONSTRAINT fk_employees_group FOREIGN KEY (group_id)
 --   REFERENCES employee_groups(id) ON DELETE SET NULL;
+-- Upgrade for databases whose employees still has work_shift (a per-employee override of the shift
+-- time used to build attendance_report.start_work_at/get_off_work_at, removed 2026-12-04 at the
+-- user's request so shift times come purely from TimeMint's own data, never modified by MARR):
+-- ALTER TABLE employees DROP COLUMN work_shift;
 -- Upgrade for databases whose employees still has the old supervisor_id (a direct FK to a specific
 -- supervisor login, replaced 2026-11-21 by the group_id above so a group can be shared by several
 -- supervisor logins, or exist before anyone is assigned to it): backfill group_id from whichever
@@ -51,13 +52,11 @@ CREATE TABLE IF NOT EXISTS employees (
 -- ALTER TABLE employees ADD COLUMN base_allowance_holiday DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER base_allowance;
 -- UPDATE employees SET base_allowance_holiday = base_allowance * 3.5;
 
--- The company's own declared holiday calendar (e.g. the yearly ENSYS announcement), overriding
--- TimeMint's own annual holiday data for the same date when building attendance_report.
-CREATE TABLE IF NOT EXISTS company_holidays (
-  date DATE NOT NULL PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+-- The company_holidays table (a hand-maintained holiday calendar overriding TimeMint's own annual
+-- holiday data for the same date) was removed 2026-12-04 at the user's request, for the same reason
+-- as work_shift above: holiday names and classification now come purely from TimeMint, never
+-- modified by MARR. Upgrade for databases that still have it (run once):
+-- DROP TABLE company_holidays;
 
 CREATE TABLE IF NOT EXISTS location_rates (
   id INT AUTO_INCREMENT PRIMARY KEY,

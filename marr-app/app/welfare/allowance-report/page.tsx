@@ -6,8 +6,12 @@ import { useSearchParams } from "next/navigation";
 import HighlightLegend from "@/app/welfare/HighlightLegend";
 import { useBackBase } from "@/app/welfare/useBackBase";
 import { dayHighlight, PRINT_COLORS_CSS } from "@/lib/dayHighlight";
-import { workShiftLabel } from "@/lib/workShift";
 import type { AllowanceReport } from "@/lib/types";
+
+/** "08:00-17:00" -> "08:00 - 17:00" */
+function shiftLabel(workShift: string | null): string {
+  return workShift ? workShift.replace("-", " - ") : "-";
+}
 
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -162,7 +166,7 @@ function ReportView() {
               <tbody>
                 <tr>
                   <td className={`${cell} w-28 font-semibold`}>เวลาทำงาน</td>
-                  <td className={cell}>{workShiftLabel(report.work_shift)}</td>
+                  <td className={cell}>{shiftLabel(report.work_shift)}</td>
                 </tr>
               </tbody>
             </table>

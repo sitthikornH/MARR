@@ -23,9 +23,7 @@ import {
   type TimeMintOvertime,
   type TimeMintShift,
 } from "@/lib/timemint";
-import type { CompanyHoliday, CompanyImportResult, SyncStatus } from "@/lib/types";
-
-interface HolidayRow extends RowDataPacket, CompanyHoliday {}
+import type { CompanyImportResult, SyncStatus } from "@/lib/types";
 
 export function localToday(): string {
   const d = new Date();
@@ -47,7 +45,6 @@ export interface Sources {
   shifts: ByEmployee<TimeMintShift>;
   weeklyHolidays: ByEmployee<TimeMintDatedHoliday>;
   annualHolidays: ByEmployee<TimeMintDatedHoliday>;
-  companyHolidays: CompanyHoliday[]; // company-wide, overrides annualHolidays for the same date
   warnings: string[];
 }
 
@@ -77,21 +74,11 @@ export async function fetchSources(scope: Scope, dateStart: string, dateEnd: str
   const shifts = await optional("Shifts", new Map(), warnings, () => fetchShifts(scope, dateStart, dateEnd));
   const weeklyHolidays = await optional("Weekly holidays", new Map(), warnings, () => fetchWeeklyHolidays(scope, dateStart, dateEnd));
   const annualHolidays = await optional("Annual holidays", new Map(), warnings, () => fetchAnnualHolidays(scope, dateStart, dateEnd));
-  const companyHolidays = await query<HolidayRow[]>(
-    "SELECT date, name FROM company_holidays WHERE date BETWEEN ? AND ?",
-    [dateStart, dateEnd]
-  );
-  return { profiles, checkLogs, leaves, overtimes, overtimesFetched, shifts, weeklyHolidays, annualHolidays, companyHolidays, warnings };
+  return { profiles, checkLogs, leaves, overtimes, overtimesFetched, shifts, weeklyHolidays, annualHolidays, warnings };
 }
 
 /** Builds one employee's report rows and daily attendance from fetched sources. */
-export function buildForEmployee(
-  sources: Sources,
-  empCode: string,
-  dateStart: string,
-  dateEnd: string,
-  workShift?: string | null
-): BuiltReport {
+export function buildForEmployee(sources: Sources, empCode: string, dateStart: string, dateEnd: string): BuiltReport {
   return buildAttendanceReport({
     empCode,
     profile: sources.profiles.get(empCode) ?? null,
@@ -101,11 +88,9 @@ export function buildForEmployee(
     shifts: forEmployee(sources.shifts, empCode),
     weeklyHolidays: forEmployee(sources.weeklyHolidays, empCode),
     annualHolidays: forEmployee(sources.annualHolidays, empCode),
-    companyHolidays: sources.companyHolidays,
     dateStart,
     dateEnd,
     today: localToday(),
-    workShift,
   });
 }
 
@@ -218,7 +203,7 @@ export async function runCompanyImport(dateStart: string, dateEnd: string): Prom
 
   try {
     const sources = await fetchSources("company", dateStart, dateEnd);
-    const employees = await query<RowDataPacket[]>("SELECT id, emp_code, name, work_shift FROM employees ORDER BY id");
+    const employees = await query<RowDataPacket[]>("SELECT id, emp_code, name FROM employees ORDER BY id");
     const timemintCodes = new Set([...sources.profiles.keys(), ...sources.checkLogs.keys()]);
 
     const result: CompanyImportResult = {
@@ -240,7 +225,7 @@ export async function runCompanyImport(dateStart: string, dateEnd: string): Prom
           result.not_in_timemint.push(empCode);
           continue;
         }
-        const built = buildForEmployee(sources, empCode, dateStart, dateEnd, emp.work_shift);
+        const built = buildForEmployee(sources, empCode, dateStart, dateEnd);
         const otList = forEmployee(sources.overtimes, empCode);
         await saveEmployeeImport(connection, emp.id, dateStart, dateEnd, built, otList, sources.overtimesFetched);
         result.employees.push({

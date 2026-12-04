@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { isReturnHomeOption, RETURN_HOME_OPTIONS, returnHomeLabel } from "@/lib/returnHome";
-import { DEFAULT_WORK_SHIFT, isWorkShiftOption, workShiftLabel, WORK_SHIFT_OPTIONS } from "@/lib/workShift";
 import type { AuthUser, Employee, EmployeeAccount, EmployeeGroup, EmployeeRatesUpdate, NewEmployee, UserRole } from "@/lib/types";
 
 // base_ot_rate is deliberately left out: OT pay isn't calculated yet, so its input is hidden here
@@ -11,11 +10,10 @@ const RATE_FIELDS: (keyof EmployeeRatesUpdate)[] = [
   "base_allowance",
   "base_allowance_holiday",
   "return_home_rate",
-  "work_shift",
   "group_id",
 ];
-// These two aren't plain "rate >= 0" numbers, so handleUpdate validates them separately.
-const SELECT_FIELDS: (keyof EmployeeRatesUpdate)[] = ["work_shift", "group_id"];
+// This one isn't a plain "rate >= 0" number, so handleUpdate validates it separately.
+const SELECT_FIELDS: (keyof EmployeeRatesUpdate)[] = ["group_id"];
 
 function ratesOf(employee: Employee): EmployeeRatesUpdate {
   return {
@@ -23,7 +21,6 @@ function ratesOf(employee: Employee): EmployeeRatesUpdate {
     base_allowance_holiday: Number(employee.base_allowance_holiday),
     base_ot_rate: Number(employee.base_ot_rate),
     return_home_rate: Number(employee.return_home_rate),
-    work_shift: employee.work_shift,
     group_id: employee.group_id,
   };
 }
@@ -39,7 +36,6 @@ const EMPTY_FORM: NewEmployee = {
   base_allowance_holiday: 0,
   base_ot_rate: 0,
   return_home_rate: 0,
-  work_shift: DEFAULT_WORK_SHIFT,
 };
 
 export default function EmployeesPage() {
@@ -150,11 +146,6 @@ export default function EmployeesPage() {
       setError(`${employee.emp_code}: please choose a Return Home option.`);
       return;
     }
-    if (!isWorkShiftOption(rates.work_shift)) {
-      setError(`${employee.emp_code}: please choose a Time In-Out option.`);
-      return;
-    }
-
     setUpdatingId(employee.id);
     setError(null);
     try {
@@ -319,20 +310,6 @@ export default function EmployeesPage() {
                 ))}
               </select>
             </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-gray-600">Time In-Out</label>
-              <select
-                value={form.work_shift}
-                onChange={(e) => setForm({ ...form, work_shift: e.target.value })}
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
-              >
-                {WORK_SHIFT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="sm:col-span-2 lg:col-span-5 flex items-center gap-3">
               <button
                 type="submit"
@@ -370,7 +347,6 @@ export default function EmployeesPage() {
                 <th className="text-right px-4 py-3 font-medium text-gray-600">Allowance</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-600">Allowance Holiday</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-600">Return Home</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Time In-Out</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-600">Group</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Login</th>
                 <th className="sticky right-0 z-10 bg-gray-50 text-right px-4 py-3 font-medium text-gray-600 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
@@ -381,28 +357,28 @@ export default function EmployeesPage() {
             <tbody className="divide-y divide-gray-100">
               {loading && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
                     Loading employees...
                   </td>
                 </tr>
               )}
               {!loading && error && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-red-600">
+                  <td colSpan={8} className="px-4 py-6 text-center text-red-600">
                     {error}
                   </td>
                 </tr>
               )}
               {!loading && !error && employees.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
                     No employees yet.
                   </td>
                 </tr>
               )}
               {!loading && !error && employees.length > 0 && filteredEmployees.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
                     No employees match &quot;{search}&quot;.
                   </td>
                 </tr>
@@ -427,25 +403,6 @@ export default function EmployeesPage() {
                               </option>
                             )}
                             {RETURN_HOME_OPTIONS.map((o) => (
-                              <option key={o.value} value={o.value}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                      ) : field === "work_shift" ? (
-                        <td key={field} className="px-4 py-2 text-right">
-                          <select
-                            value={editedRates(employee).work_shift}
-                            onChange={(e) => setRate(employee, field, e.target.value)}
-                            className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400"
-                          >
-                            {!isWorkShiftOption(editedRates(employee).work_shift) && (
-                              <option value={editedRates(employee).work_shift} disabled>
-                                {workShiftLabel(editedRates(employee).work_shift)}
-                              </option>
-                            )}
-                            {WORK_SHIFT_OPTIONS.map((o) => (
                               <option key={o.value} value={o.value}>
                                 {o.label}
                               </option>
