@@ -7,7 +7,8 @@
     "build": "next build --turbopack",
     "start": "next start",
     "create-admin": "node scripts/create-admin.mjs",
-    "dump-schema": "node scripts/dump-schema.mjs"
+    "dump-schema": "node scripts/dump-schema.mjs",
+    "backup-db": "node scripts/backup-db.mjs"
   },
   "dependencies": {
     "mysql2": "^3.11.0",

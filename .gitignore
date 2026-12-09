@@ -10,6 +10,9 @@ out/
 # zip snapshots of released versions
 versions/
 
+# database backups (scripts/backup-db.mjs) — real employee data, never committed
+backups/
+
 # OS / editor
 .DS_Store
 Thumbs.db
