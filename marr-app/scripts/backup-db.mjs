@@ -68,10 +68,16 @@ async function main() {
   );
   let stderr = "";
   dump.stderr.on("data", (chunk) => (stderr += chunk));
+  // Attach the close listener before awaiting the pipeline below: a mysqldump that fails fast
+  // (e.g. bad credentials) can emit "close" while the pipeline is still being awaited, and a
+  // listener added only after that await can miss the event entirely — leaving this promise
+  // unresolved forever with nothing else keeping the process alive, so Node exits silently with
+  // code 0 and an empty output file, as if the backup had succeeded.
+  const exitCodePromise = new Promise((resolve) => dump.on("close", resolve));
 
   await pipeline(dump.stdout, createGzip(), createWriteStream(file));
 
-  const exitCode = await new Promise((resolve) => dump.on("close", resolve));
+  const exitCode = await exitCodePromise;
   if (exitCode !== 0) {
     unlinkSync(file);
     throw new Error(`mysqldump exited with code ${exitCode}: ${stderr.trim()}`);
