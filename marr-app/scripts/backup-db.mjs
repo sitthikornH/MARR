@@ -13,7 +13,10 @@
 //   BACKUP_DIR=E:\MARR-backups     (e.g. a drive letter once a USB drive is plugged in; default: ../backups)
 //   BACKUP_KEEP=30                 (how many slots to cycle through; default: 30)
 //   MYSQLDUMP_PATH=C:\path\to\mysqldump.exe   (only needed if mysqldump isn't found automatically)
-import { createWriteStream, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+//   BACKUP_USB_DIR=/media/user/MYUSB/marr-backups   (optional: also copy the same file here, e.g. a
+//                                                     USB drive; missing/unplugged only warns, never
+//                                                     fails the backup itself)
+import { copyFileSync, createWriteStream, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
@@ -34,6 +37,7 @@ const user = env.DB_USER || "root";
 const password = env.DB_PASSWORD || "";
 const backupDir = env.BACKUP_DIR || path.join(root, "..", "backups");
 const keepCount = Number(env.BACKUP_KEEP) || 30;
+const usbBackupDir = env.BACKUP_USB_DIR;
 
 // mysqldump often isn't on PATH on Windows (it wasn't here: MySQL runs from a portable CAMPP
 // install). Try the override, then PATH, then the one location found on this machine.
@@ -85,6 +89,17 @@ async function main() {
 
   const sizeMb = (statSync(file).size / 1024 / 1024).toFixed(2);
   console.log(`Wrote ${file} (${sizeMb} MB, slot ${slot} of ${keepCount})`);
+
+  if (usbBackupDir) {
+    try {
+      mkdirSync(usbBackupDir, { recursive: true });
+      copyFileSync(file, path.join(usbBackupDir, path.basename(file)));
+      console.log(`Also copied to ${usbBackupDir}`);
+    } catch (error) {
+      // A missing/unplugged USB drive must never fail the backup itself.
+      console.warn(`Could not copy to BACKUP_USB_DIR (${usbBackupDir}): ${error.message}`);
+    }
+  }
 }
 
 main().catch((error) => {
