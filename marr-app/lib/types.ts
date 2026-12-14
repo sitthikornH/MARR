@@ -295,6 +295,7 @@ export interface MileageForm {
   telephone_amount: number; // this month's saved value, else the latest saved in an earlier month, else 0
   telephone_source: "this_month" | "last_saved" | "none";
   return_home_amount: number; // welfare rule 4 for this month (lib/dayRules.ts returnHomeBonus)
+  has_return_home: boolean; // employees.return_home_rate > 0 — hides the "ค่ากลับบ้าน" remarks line when false
   is_central_staff: boolean; // "พนักงานส่วนกลาง": no leg 1 ("ที่พัก" -> first place) — see app/welfare/mileage/page.tsx
   days: AllowanceReportDay[]; // day kind and shift time
   day_places: Record<string, string[]>; // date -> check-in places in time order (repeats in a row collapsed); one leg each

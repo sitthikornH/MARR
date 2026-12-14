@@ -579,9 +579,11 @@ function FormView() {
                     {to} : {money(km)} km × {money(rateNum)} = {money(km * rateNum)}
                   </li>
                 ))}
-                <li className="border-b border-dotted border-gray-800 pb-0.5">
-                  ค่ากลับบ้าน {monthLabel} = {money(form.return_home_amount)}
-                </li>
+                {form.has_return_home && (
+                  <li className="border-b border-dotted border-gray-800 pb-0.5">
+                    ค่ากลับบ้าน {monthLabel} = {money(form.return_home_amount)}
+                  </li>
+                )}
                 <li className="border-b border-dotted border-gray-800 pb-0.5">
                   Telephone {monthLabel} = {money(telephoneNum)}
                 </li>
