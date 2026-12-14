@@ -7,6 +7,8 @@ export interface Employee {
   base_ot_rate: number;
   return_home_rate: number;
   group_id: number | null; // employee_groups.id this employee belongs to
+  is_central_staff: boolean; // "พนักงานส่วนกลาง": no daily site allowance from the normal check-in rule (welfare rule 1) — only from a confirmed overnight_receipt row
+  home_location: string | null; // matches location_rates.location_name; only meaningful when is_central_staff is true
   created_at: string;
   // Login account, only in the admin listing (GET /api/employees); null = no account yet
   account?: EmployeeAccount | null;
@@ -73,7 +75,7 @@ export type NewEmployee = Pick<
 
 export type EmployeeRatesUpdate = Pick<
   Employee,
-  "base_allowance" | "base_allowance_holiday" | "base_ot_rate" | "return_home_rate" | "group_id"
+  "base_allowance" | "base_allowance_holiday" | "base_ot_rate" | "return_home_rate" | "group_id" | "is_central_staff" | "home_location"
 >;
 
 export interface LocationRate {
@@ -213,6 +215,12 @@ export interface AllowanceReportDay {
   note: string | null; // holiday name, hourly leave, incomplete check-in/out
   work_day: boolean; // counts as a work day for the return-home bonus (lib/dayRules.ts)
   company_holiday: boolean; // TimeMint annual (company) holiday, as opposed to a weekly holiday
+  // Allowance Report only (undefined/absent elsewhere, e.g. the Mileage form): for an is_central_staff
+  // employee, whether this day's checked-in place didn't match their home_location (or there was no
+  // check-in) and so can take an overnight-receipt confirmation, and whether one is confirmed. kind is
+  // already "work" when overnight_receipt is true, and never "work" from a plain check-in otherwise.
+  overnight_eligible?: boolean;
+  overnight_receipt?: boolean;
 }
 
 /** Monthly "Other Income for Allowance" report, built from stored attendance_report rows. */
@@ -229,9 +237,17 @@ export interface AllowanceReport {
   base_allowance: number; // site allowance per normal work day
   base_allowance_holiday: number; // site allowance per worked holiday
   work_shift: string | null; // "08:00 - 17:00", from the latest imported day's actual TimeMint shift/profile data
+  is_central_staff: boolean; // "พนักงานส่วนกลาง": see AllowanceReportDay.overnight_eligible/overnight_receipt
+  has_return_home: boolean; // employees.return_home_rate > 0 — hides the Site cell's work-day count when false
   days: AllowanceReportDay[];
   fixed_time_counts: Record<string, number>; // date -> count of approved time_adjustment_request rows
   imported_days: number; // dates in the month that have attendance_report rows
+}
+
+export interface OvernightReceiptRequest {
+  employee_id: number;
+  date: string; // "YYYY-MM-DD"
+  receipt: boolean; // true = confirm (insert), false = clear (delete)
 }
 
 export interface TimeMintImportResult {
@@ -279,6 +295,7 @@ export interface MileageForm {
   telephone_amount: number; // this month's saved value, else the latest saved in an earlier month, else 0
   telephone_source: "this_month" | "last_saved" | "none";
   return_home_amount: number; // welfare rule 4 for this month (lib/dayRules.ts returnHomeBonus)
+  is_central_staff: boolean; // "พนักงานส่วนกลาง": no leg 1 ("ที่พัก" -> first place) — see app/welfare/mileage/page.tsx
   days: AllowanceReportDay[]; // day kind and shift time
   day_places: Record<string, string[]>; // date -> check-in places in time order (repeats in a row collapsed); one leg each
   entries: MileageEntry[]; // submitted rows

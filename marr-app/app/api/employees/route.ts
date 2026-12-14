@@ -33,7 +33,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<Employee[]
       }
     }
     const rows = await query<RowDataPacket[]>(
-      `SELECT e.id, e.emp_code, e.name, e.base_allowance, e.base_allowance_holiday, e.base_ot_rate, e.return_home_rate, e.group_id, e.created_at,
+      `SELECT e.id, e.emp_code, e.name, e.base_allowance, e.base_allowance_holiday, e.base_ot_rate, e.return_home_rate, e.group_id, e.is_central_staff, e.home_location, e.created_at,
               u.username, u.role, u.password_hash IS NOT NULL AS has_password, u.locked_until > NOW() AS locked
        FROM employees e LEFT JOIN users u ON u.employee_id = e.id
        ${where}
@@ -49,6 +49,8 @@ export async function GET(request: NextRequest): Promise<NextResponse<Employee[]
       base_ot_rate: r.base_ot_rate,
       return_home_rate: r.return_home_rate,
       group_id: r.group_id,
+      is_central_staff: Boolean(r.is_central_staff),
+      home_location: r.home_location,
       created_at: r.created_at,
       account: hideAccount
         ? undefined
@@ -96,11 +98,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<Employee 
     );
 
     const rows = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, created_at FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, is_central_staff, home_location, created_at FROM employees WHERE id = ?",
       [result.insertId]
     );
 
-    return NextResponse.json(rows[0] as Employee, { status: 201 });
+    return NextResponse.json({ ...rows[0], is_central_staff: Boolean(rows[0].is_central_staff) } as Employee, { status: 201 });
   } catch (error) {
     console.error("POST /api/employees failed:", error);
     return NextResponse.json({ error: "Failed to create employee" }, { status: 500 });

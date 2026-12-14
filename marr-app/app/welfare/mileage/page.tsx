@@ -89,16 +89,26 @@ function FormView() {
         // that; submitted ones show what was saved.
         const initial: Record<string, Draft> = {};
         const counts: Record<string, number> = {};
+        // "พนักงานส่วนกลาง" (issue #1): no leg 1 from the accommodation ("ที่พัก") — legs start
+        // straight from the first check-in place, same as every later leg.
         for (const day of f.days) {
           const places = f.day_places[day.date] ?? [];
           const savedSeqs = f.entries.filter((e) => e.date === day.date).map((e) => e.seq);
-          const legs = Math.max(INPUT_KINDS.includes(day.kind) ? Math.max(places.length, 1) : 0, ...savedSeqs, 0);
+          const placeLegs = f.is_central_staff ? Math.max(places.length - 1, 0) : Math.max(places.length, 1);
+          const legs = Math.max(INPUT_KINDS.includes(day.kind) ? placeLegs : 0, ...savedSeqs, 0);
           if (legs === 0) continue;
           counts[day.date] = legs;
           for (let seq = 1; seq <= legs; seq++) {
             const key = legKey(day.date, seq);
             initial[key] = byKey[key]
               ? toDraft(byKey[key])
+              : f.is_central_staff
+              ? {
+                  time: "",
+                  from_place: places[seq - 1] ?? "",
+                  to_place: places[seq] ?? "",
+                  km: "",
+                }
               : {
                   time: seq === 1 ? day.time ?? "" : "",
                   from_place: seq === 1 ? DEFAULT_FROM : places[seq - 2] ?? "",

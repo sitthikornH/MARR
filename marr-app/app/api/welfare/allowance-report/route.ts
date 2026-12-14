@@ -36,13 +36,15 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
 
   try {
     const employees = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, return_home_rate, is_central_staff, home_location FROM employees WHERE id = ?",
       [employeeId]
     );
     if (employees.length === 0) {
       return NextResponse.json({ error: "Employee not found" }, { status: 404 });
     }
     const employee = employees[0];
+    const isCentralStaff = Boolean(employee.is_central_staff);
+    const homeLocation: string | null = employee.home_location;
 
     const rows = await query<ReportRow[]>(
       `SELECT date, employee_name, position, department, approver_code, start_work_at, get_off_work_at,
@@ -53,7 +55,31 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
       [employeeId, year, month]
     );
 
-    const days = classifyMonth(year, month, rows);
+    let days = classifyMonth(year, month, rows);
+
+    // "พนักงานส่วนกลาง" (issue #1): no daily site allowance from the normal check-in rule — only a
+    // day with a confirmed overnight_receipt counts as "work" for Total Day / rule 1. Does not touch
+    // work_day (return-home bonus, rule 4), which keeps following the normal check-in rule.
+    if (isCentralStaff) {
+      const receipts = await query<RowDataPacket[]>(
+        "SELECT date FROM overnight_receipt WHERE employee_id = ? AND YEAR(date) = ? AND MONTH(date) = ?",
+        [employeeId, year, month]
+      );
+      const receiptDates = new Set(receipts.map((r) => r.date as string));
+      days = days.map((d) => {
+        const places = (d.site ?? "").split(", ").filter(Boolean);
+        const matchesHome = homeLocation !== null && places.includes(homeLocation);
+        const eligible = d.kind !== "leave" && !matchesHome;
+        const receipt = receiptDates.has(d.date);
+        if (receipt) {
+          return { ...d, kind: "work", overnight_eligible: eligible, overnight_receipt: true, note: [d.note, "มีใบเสร็จค่าที่พักค้างคืน"].filter(Boolean).join("; ") };
+        }
+        if (d.kind === "work") {
+          return { ...d, kind: "uncounted", overnight_eligible: eligible, overnight_receipt: false };
+        }
+        return { ...d, overnight_eligible: eligible, overnight_receipt: false };
+      });
+    }
 
     const fixRequests = await query<RowDataPacket[]>(
       "SELECT date, status FROM time_adjustment_request WHERE employee_id = ? AND YEAR(date) = ? AND MONTH(date) = ?",
@@ -96,6 +122,8 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
       base_allowance: Number(employee.base_allowance),
       base_allowance_holiday: Number(employee.base_allowance_holiday),
       work_shift: workShift,
+      is_central_staff: isCentralStaff,
+      has_return_home: Number(employee.return_home_rate) > 0,
       days,
       fixed_time_counts: fixedTimeCounts,
       imported_days: new Set(rows.map((r) => r.date)).size,
