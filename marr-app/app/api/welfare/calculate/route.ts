@@ -13,6 +13,7 @@ interface EmployeeRow extends RowDataPacket {
   base_allowance: number;
   base_ot_rate: number;
   return_home_rate: number;
+  is_central_staff: number; // 0/1 from MySQL
 }
 
 interface AttendanceWithFeeRow extends RowDataPacket {
@@ -75,7 +76,7 @@ export async function POST(
     await connection.beginTransaction();
 
     const [employeeRows] = await connection.execute<EmployeeRow[]>(
-      "SELECT id, base_allowance, base_ot_rate, return_home_rate FROM employees WHERE id = ?",
+      "SELECT id, base_allowance, base_ot_rate, return_home_rate, is_central_staff FROM employees WHERE id = ?",
       [employeeId]
     );
 
@@ -94,11 +95,22 @@ export async function POST(
       [employeeId, yearNum, monthNum]
     );
 
-    // Rule 1: Allowance - valid days have both time_in and time_out, and no leave_type.
-    const validDays = attendanceRows.filter(
-      (row) => row.time_in !== null && row.time_out !== null && row.leave_type === null
-    );
-    const totalAllowance = validDays.length * Number(employee.base_allowance);
+    // Rule 1: Allowance. Normally, valid days have both time_in and time_out, and no leave_type. An
+    // is_central_staff employee ("พนักงานส่วนกลาง", issue #1) gets none of that — only a date with a
+    // confirmed overnight_receipt counts, regardless of their check-in that day.
+    let totalAllowance: number;
+    if (Boolean(employee.is_central_staff)) {
+      const [receiptRows] = await connection.execute<RowDataPacket[]>(
+        "SELECT COUNT(*) AS cnt FROM overnight_receipt WHERE employee_id = ? AND YEAR(date) = ? AND MONTH(date) = ?",
+        [employeeId, yearNum, monthNum]
+      );
+      totalAllowance = Number(receiptRows[0].cnt) * Number(employee.base_allowance);
+    } else {
+      const validDays = attendanceRows.filter(
+        (row) => row.time_in !== null && row.time_out !== null && row.leave_type === null
+      );
+      totalAllowance = validDays.length * Number(employee.base_allowance);
+    }
 
     // Rule 2: Travel fee - sum travel_fee for every record whose location matches location_rates.
     const totalTravel = attendanceRows.reduce(

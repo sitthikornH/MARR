@@ -3,8 +3,10 @@ import { requireAuth } from "@/lib/auth";
 import { query, type RowDataPacket } from "@/lib/db";
 import type { ApiError, LocationRate } from "@/lib/types";
 
+/** Any signed-in user — the Employees page's "Site ประจำ" dropdown (home_location, for
+ *  is_central_staff employees) needs this list too, not just admins. */
 export async function GET(request: NextRequest): Promise<NextResponse<LocationRate[] | ApiError>> {
-  const gate = await requireAuth(request, { admin: true });
+  const gate = await requireAuth(request);
   if ("response" in gate) return gate.response;
   try {
     const rows = await query<RowDataPacket[]>(

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { isReturnHomeOption, RETURN_HOME_OPTIONS, returnHomeLabel } from "@/lib/returnHome";
-import type { AuthUser, Employee, EmployeeAccount, EmployeeGroup, EmployeeRatesUpdate, NewEmployee, UserRole } from "@/lib/types";
+import type { AuthUser, Employee, EmployeeAccount, EmployeeGroup, EmployeeRatesUpdate, LocationRate, NewEmployee, UserRole } from "@/lib/types";
 
 // base_ot_rate is deliberately left out: OT pay isn't calculated yet, so its input is hidden here
 // (see ratesOf() below, which still sends the employee's current, now-zeroed value on every Update).
@@ -11,9 +11,12 @@ const RATE_FIELDS: (keyof EmployeeRatesUpdate)[] = [
   "base_allowance_holiday",
   "return_home_rate",
   "group_id",
+  "is_central_staff",
+  "home_location",
 ];
-// This one isn't a plain "rate >= 0" number, so handleUpdate validates it separately.
-const SELECT_FIELDS: (keyof EmployeeRatesUpdate)[] = ["group_id"];
+// These aren't plain "rate >= 0" numbers, so handleUpdate validates them separately.
+const SELECT_FIELDS: (keyof EmployeeRatesUpdate)[] = ["group_id", "home_location"];
+const CHECKBOX_FIELDS: (keyof EmployeeRatesUpdate)[] = ["is_central_staff"];
 
 function ratesOf(employee: Employee): EmployeeRatesUpdate {
   return {
@@ -22,6 +25,8 @@ function ratesOf(employee: Employee): EmployeeRatesUpdate {
     base_ot_rate: Number(employee.base_ot_rate),
     return_home_rate: Number(employee.return_home_rate),
     group_id: employee.group_id,
+    is_central_staff: employee.is_central_staff,
+    home_location: employee.home_location,
   };
 }
 
@@ -41,6 +46,7 @@ const EMPTY_FORM: NewEmployee = {
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [groups, setGroups] = useState<EmployeeGroup[]>([]);
+  const [locations, setLocations] = useState<LocationRate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<NewEmployee>(EMPTY_FORM);
@@ -76,6 +82,10 @@ export default function EmployeesPage() {
     fetch("/api/employee-groups")
       .then((res) => (res.ok ? res.json() : []))
       .then(setGroups)
+      .catch(() => {});
+    fetch("/api/locations")
+      .then((res) => (res.ok ? res.json() : []))
+      .then(setLocations)
       .catch(() => {});
     fetch("/api/auth/me")
       .then((res) => (res.ok ? (res.json() as Promise<AuthUser>) : null))
@@ -128,7 +138,7 @@ export default function EmployeesPage() {
     return RATE_FIELDS.some((f) => edited[f] !== original[f]);
   }
 
-  function setRate(employee: Employee, field: keyof EmployeeRatesUpdate, value: number | string | null) {
+  function setRate(employee: Employee, field: keyof EmployeeRatesUpdate, value: number | string | boolean | null) {
     setUpdatedId(null);
     setEdits({ ...edits, [employee.id]: { ...editedRates(employee), [field]: value } });
   }
@@ -136,7 +146,7 @@ export default function EmployeesPage() {
   async function handleUpdate(employee: Employee) {
     const rates = editedRates(employee);
     const numericFields = RATE_FIELDS.filter(
-      (f) => !SELECT_FIELDS.includes(f)
+      (f) => !SELECT_FIELDS.includes(f) && !CHECKBOX_FIELDS.includes(f)
     ) as (keyof EmployeeRatesUpdate)[];
     if (numericFields.some((f) => !Number.isFinite(rates[f]) || (rates[f] as number) < 0)) {
       setError("Rates must be numbers of 0 or more.");
@@ -144,6 +154,10 @@ export default function EmployeesPage() {
     }
     if (!isReturnHomeOption(rates.return_home_rate)) {
       setError(`${employee.emp_code}: please choose a Return Home option.`);
+      return;
+    }
+    if (rates.is_central_staff && !rates.home_location) {
+      setError(`${employee.emp_code}: please choose a Home Site for central staff.`);
       return;
     }
     setUpdatingId(employee.id);
@@ -342,14 +356,16 @@ export default function EmployeesPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Code</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Allowance</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Allowance Holiday</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Return Home</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Group</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Login</th>
-                <th className="sticky right-0 z-10 bg-gray-50 text-right px-4 py-3 font-medium text-gray-600 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
+                <th className="text-left px-2 py-3 font-medium text-gray-600">Code</th>
+                <th className="text-left px-2 py-3 font-medium text-gray-600">Name</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Allowance</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Allowance Holiday</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Return Home</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Group</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Central Staff</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Home Site</th>
+                <th className="text-left px-2 py-3 font-medium text-gray-600">Login</th>
+                <th className="sticky right-0 z-10 bg-gray-50 text-right px-2 py-3 font-medium text-gray-600 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
                   Actions
                 </th>
               </tr>
@@ -357,28 +373,28 @@ export default function EmployeesPage() {
             <tbody className="divide-y divide-gray-100">
               {loading && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={10} className="px-4 py-6 text-center text-gray-500">
                     Loading employees...
                   </td>
                 </tr>
               )}
               {!loading && error && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-red-600">
+                  <td colSpan={10} className="px-4 py-6 text-center text-red-600">
                     {error}
                   </td>
                 </tr>
               )}
               {!loading && !error && employees.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={10} className="px-4 py-6 text-center text-gray-500">
                     No employees yet.
                   </td>
                 </tr>
               )}
               {!loading && !error && employees.length > 0 && filteredEmployees.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
+                  <td colSpan={10} className="px-4 py-6 text-center text-gray-500">
                     No employees match &quot;{search}&quot;.
                   </td>
                 </tr>
@@ -387,11 +403,11 @@ export default function EmployeesPage() {
                 !error &&
                 filteredEmployees.map((employee) => (
                   <tr key={employee.id}>
-                    <td className="px-4 py-3 font-medium text-gray-900">{employee.emp_code}</td>
-                    <td className="px-4 py-3 text-gray-700">{employee.name}</td>
+                    <td className="px-2 py-3 font-medium text-gray-900">{employee.emp_code}</td>
+                    <td className="px-2 py-3 text-gray-700 whitespace-nowrap">{employee.name}</td>
                     {RATE_FIELDS.map((field) =>
                       field === "return_home_rate" ? (
-                        <td key={field} className="px-4 py-2 text-right">
+                        <td key={field} className="px-2 py-2 text-right">
                           <select
                             value={editedRates(employee).return_home_rate}
                             onChange={(e) => setRate(employee, field, Number(e.target.value))}
@@ -410,7 +426,7 @@ export default function EmployeesPage() {
                           </select>
                         </td>
                       ) : field === "group_id" ? (
-                        <td key={field} className="px-4 py-2 text-right">
+                        <td key={field} className="px-2 py-2 text-right">
                           <select
                             value={editedRates(employee).group_id ?? ""}
                             onChange={(e) => setRate(employee, field, e.target.value ? Number(e.target.value) : null)}
@@ -428,20 +444,47 @@ export default function EmployeesPage() {
                             ))}
                           </select>
                         </td>
+                      ) : field === "is_central_staff" ? (
+                        <td key={field} className="px-2 py-2 text-right">
+                          <input
+                            type="checkbox"
+                            checked={editedRates(employee).is_central_staff}
+                            onChange={(e) => setRate(employee, field, e.target.checked)}
+                            className="h-4 w-4 rounded border-gray-300"
+                          />
+                        </td>
+                      ) : field === "home_location" ? (
+                        <td key={field} className="px-2 py-2 text-right">
+                          <select
+                            value={editedRates(employee).home_location ?? ""}
+                            disabled={!editedRates(employee).is_central_staff}
+                            onChange={(e) => setRate(employee, field, e.target.value || null)}
+                            className="rounded-md border border-gray-300 px-2 py-1 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400 disabled:opacity-40"
+                          >
+                            <option value="" disabled>
+                              (choose site)
+                            </option>
+                            {locations.map((l) => (
+                              <option key={l.id} value={l.location_name}>
+                                {l.location_name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
                       ) : (
-                      <td key={field} className="px-4 py-2 text-right">
+                      <td key={field} className="px-2 py-2 text-right">
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={editedRates(employee)[field] as number}
                           onChange={(e) => setRate(employee, field, Number(e.target.value))}
-                          className="w-28 rounded-md border border-gray-300 px-2 py-1 text-right text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400"
+                          className="w-20 rounded-md border border-gray-300 px-2 py-1 text-right text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400"
                         />
                       </td>
                       )
                     )}
-                    <td className="px-4 py-2 whitespace-nowrap text-sm">
+                    <td className="px-2 py-2 whitespace-nowrap text-sm">
                       {employee.account ? (
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-gray-800">{employee.account.username}</span>
@@ -472,7 +515,7 @@ export default function EmployeesPage() {
                         {employee.account ? "Reset password" : "Create login"}
                       </button>
                     </td>
-                    <td className="sticky right-0 z-10 bg-white px-4 py-3 text-right whitespace-nowrap shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
+                    <td className="sticky right-0 z-10 bg-white px-2 py-3 text-right whitespace-nowrap shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
                       {updatedId === employee.id && <span className="mr-3 text-sm text-green-700">Saved</span>}
                       <button
                         onClick={() => handleUpdate(employee)}

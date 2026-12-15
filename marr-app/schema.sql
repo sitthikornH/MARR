@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS employees (
   base_ot_rate DECIMAL(10,2) NOT NULL DEFAULT 0,
   return_home_rate DECIMAL(10,2) NOT NULL DEFAULT 0,
   group_id INT NULL, -- employee_groups.id; which named group this employee belongs to (defaults to 'No group' at creation), set on the Employees page
+  is_central_staff BOOLEAN NOT NULL DEFAULT FALSE, -- "พนักงานส่วนกลาง": gets no daily site allowance from the normal check-in rule (welfare rule 1) — only from a confirmed overnight_receipt row, see below
+  home_location VARCHAR(100) NULL, -- matches location_rates.location_name by convention (not a hard FK, same as attendance.location_name); only meaningful when is_central_staff is true
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_employees_group FOREIGN KEY (group_id) REFERENCES employee_groups(id) ON DELETE SET NULL
 );
@@ -51,6 +53,10 @@ CREATE TABLE IF NOT EXISTS employees (
 -- old 3.5x-of-base_allowance assumption from the Allowance Report so existing printouts don't change:
 -- ALTER TABLE employees ADD COLUMN base_allowance_holiday DECIMAL(10,2) NOT NULL DEFAULT 0 AFTER base_allowance;
 -- UPDATE employees SET base_allowance_holiday = base_allowance * 3.5;
+-- Upgrade for databases whose employees predates is_central_staff / home_location (added 2026-12-14
+-- for issue #1, "พนักงานส่วนกลาง" / PM overnight-stay allowance; run once):
+-- ALTER TABLE employees ADD COLUMN is_central_staff BOOLEAN NOT NULL DEFAULT FALSE AFTER group_id;
+-- ALTER TABLE employees ADD COLUMN home_location VARCHAR(100) NULL AFTER is_central_staff;
 
 -- The company_holidays table (a hand-maintained holiday calendar overriding TimeMint's own annual
 -- holiday data for the same date) was removed 2026-12-04 at the user's request, for the same reason
@@ -62,6 +68,18 @@ CREATE TABLE IF NOT EXISTS location_rates (
   id INT AUTO_INCREMENT PRIMARY KEY,
   location_name VARCHAR(100) NOT NULL UNIQUE,
   travel_fee DECIMAL(10,2) NOT NULL DEFAULT 0
+);
+
+-- Confirms an overnight-stay accommodation receipt exists for an is_central_staff employee on one
+-- date they were away from their home_location. Presence of a row is the ONLY thing that earns such
+-- an employee a site allowance for that date (welfare rule 1 and the Allowance Report's Total Day) —
+-- the normal check-in-based rule gives them nothing. Added 2026-12-14 for issue #1.
+CREATE TABLE IF NOT EXISTS overnight_receipt (
+  employee_id INT NOT NULL,
+  date DATE NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (employee_id, date),
+  CONSTRAINT fk_overnight_receipt_employee FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS attendance (

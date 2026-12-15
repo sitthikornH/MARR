@@ -34,7 +34,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<MileageFor
 
   try {
     const employees = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, return_home_rate FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, return_home_rate, is_central_staff FROM employees WHERE id = ?",
       [employeeId]
     );
     if (employees.length === 0) {
@@ -136,6 +136,8 @@ export async function GET(request: NextRequest): Promise<NextResponse<MileageFor
       telephone_amount: telephoneAmount,
       telephone_source: telephoneSource,
       return_home_amount: returnHomeBonus(year, month, rows, Number(employee.return_home_rate)).amount,
+      has_return_home: Number(employee.return_home_rate) > 0,
+      is_central_staff: Boolean(employee.is_central_staff),
       days: classifyMonth(year, month, rows),
       day_places: dayPlaces,
       entries,

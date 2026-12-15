@@ -26,7 +26,7 @@ export async function GET(
     if (!allowed) return forbidden();
 
     const rows = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, created_at FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, is_central_staff, home_location, created_at FROM employees WHERE id = ?",
       [employeeId]
     );
 
@@ -34,7 +34,7 @@ export async function GET(
       return NextResponse.json({ error: "Employee not found" }, { status: 404 });
     }
 
-    return NextResponse.json(rows[0] as Employee, { status: 200 });
+    return NextResponse.json({ ...rows[0], is_central_staff: Boolean(rows[0].is_central_staff) } as Employee, { status: 200 });
   } catch (error) {
     console.error("GET /api/employees/[id] failed:", error);
     return NextResponse.json({ error: "Failed to fetch employee" }, { status: 500 });
@@ -77,6 +77,12 @@ export async function PUT(
     if (body.group_id !== null && !Number.isInteger(body.group_id)) {
       return NextResponse.json({ error: "group_id must be an employee group's id, or null" }, { status: 400 });
     }
+    if (typeof body.is_central_staff !== "boolean") {
+      return NextResponse.json({ error: "is_central_staff must be a boolean" }, { status: 400 });
+    }
+    if (body.is_central_staff && (typeof body.home_location !== "string" || !body.home_location.trim())) {
+      return NextResponse.json({ error: "home_location is required when is_central_staff is true" }, { status: 400 });
+    }
     const [baseAllowance, baseAllowanceHoliday, baseOtRate, returnHomeRate] = rates as number[];
     let groupId: number | null = null;
     if (body.group_id !== null) {
@@ -86,10 +92,20 @@ export async function PUT(
       }
       groupId = body.group_id as number;
     }
+    const isCentralStaff: boolean = body.is_central_staff;
+    let homeLocation: string | null = null;
+    if (isCentralStaff) {
+      const locationName = (body.home_location as string).trim();
+      const locations = await query<RowDataPacket[]>("SELECT location_name FROM location_rates WHERE location_name = ?", [locationName]);
+      if (locations.length === 0) {
+        return NextResponse.json({ error: "home_location must be a known site name (location_rates)" }, { status: 400 });
+      }
+      homeLocation = locationName;
+    }
 
     const result = await execute(
-      "UPDATE employees SET base_allowance = ?, base_allowance_holiday = ?, base_ot_rate = ?, return_home_rate = ?, group_id = ? WHERE id = ?",
-      [baseAllowance, baseAllowanceHoliday, baseOtRate, returnHomeRate, groupId, employeeId]
+      "UPDATE employees SET base_allowance = ?, base_allowance_holiday = ?, base_ot_rate = ?, return_home_rate = ?, group_id = ?, is_central_staff = ?, home_location = ? WHERE id = ?",
+      [baseAllowance, baseAllowanceHoliday, baseOtRate, returnHomeRate, groupId, isCentralStaff, homeLocation, employeeId]
     );
 
     if (result.affectedRows === 0) {
@@ -97,10 +113,10 @@ export async function PUT(
     }
 
     const rows = await query<RowDataPacket[]>(
-      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, created_at FROM employees WHERE id = ?",
+      "SELECT id, emp_code, name, base_allowance, base_allowance_holiday, base_ot_rate, return_home_rate, group_id, is_central_staff, home_location, created_at FROM employees WHERE id = ?",
       [employeeId]
     );
-    return NextResponse.json(rows[0] as Employee, { status: 200 });
+    return NextResponse.json({ ...rows[0], is_central_staff: Boolean(rows[0].is_central_staff) } as Employee, { status: 200 });
   } catch (error) {
     console.error("PUT /api/employees/[id] failed:", error);
     return NextResponse.json({ error: "Failed to update employee" }, { status: 500 });

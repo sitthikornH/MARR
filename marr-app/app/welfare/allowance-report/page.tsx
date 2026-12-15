@@ -36,14 +36,19 @@ function ReportView() {
   const [error, setError] = useState<string | null>(null);
   const [dayRate, setDayRate] = useState(0);
   const [holidayRate, setHolidayRate] = useState(0);
+  const [savingDate, setSavingDate] = useState<string | null>(null);
+
+  async function fetchReport(): Promise<AllowanceReport> {
+    const res = await fetch(`/api/welfare/allowance-report?employee_id=${employeeId}&month=${month}&year=${year}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load report");
+    return data as AllowanceReport;
+  }
 
   useEffect(() => {
     async function load() {
       try {
-        const res = await fetch(`/api/welfare/allowance-report?employee_id=${employeeId}&month=${month}&year=${year}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load report");
-        const r = data as AllowanceReport;
+        const r = await fetchReport();
         setReport(r);
         setDayRate(r.base_allowance);
         setHolidayRate(r.base_allowance_holiday);
@@ -52,7 +57,27 @@ function ReportView() {
       }
     }
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [employeeId, month, year]);
+
+  async function toggleReceipt(date: string, next: boolean) {
+    if (!report) return;
+    setSavingDate(date);
+    try {
+      const res = await fetch("/api/welfare/allowance-report/overnight-receipt", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employee_id: report.employee_id, date, receipt: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to save receipt");
+      setReport(await fetchReport());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+    } finally {
+      setSavingDate(null);
+    }
+  }
 
   if (error) return <p className="text-sm text-red-600">{error}</p>;
   if (!report) return <p className="text-sm text-gray-500">Loading report...</p>;
@@ -80,6 +105,7 @@ function ReportView() {
     d.kind === "work" ? String(++workCount) : d.kind === "holiday_work" ? `H${++holidayCount}` : null
   );
   // Work-day number at the right of the Site cell (days counted for the return-home bonus).
+  // Not shown for employees with no return-home bonus (return_home_rate = 0) — irrelevant to them.
   let workDayCount = 0;
   const workDayLabels = report.days.map((d) => (d.work_day ? String(++workDayCount) : null));
 
@@ -174,7 +200,7 @@ function ReportView() {
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <th className={`${cell} text-left`} colSpan={3}>
+                  <th className={`${cell} text-left`} colSpan={report.is_central_staff ? 4 : 3}>
                     Month : {monthLabel}
                   </th>
                 </tr>
@@ -182,6 +208,7 @@ function ReportView() {
                   <th className={`${cell} w-20`}>Date</th>
                   <th className={cell}>Time</th>
                   <th className={cell}>Site</th>
+                  {report.is_central_staff && <th className={`${cell} print:hidden`}>ใบเสร็จค่าที่พัก</th>}
                 </tr>
               </thead>
               <tbody>
@@ -206,12 +233,25 @@ function ReportView() {
                     <td className={`${cell} relative pr-6 text-center`}>
                       {d.site ?? ""}
                       {d.kind === "holiday_work" && <span className="ml-1 font-bold">(H)</span>}
-                      {workDayLabels[i] && (
+                      {report.has_return_home && workDayLabels[i] && (
                         <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px] font-semibold">
                           {workDayLabels[i]}
                         </span>
                       )}
                     </td>
+                    {report.is_central_staff && (
+                      <td className={`${cell} print:hidden text-center`}>
+                        {d.overnight_eligible && (
+                          <input
+                            type="checkbox"
+                            checked={Boolean(d.overnight_receipt)}
+                            disabled={savingDate === d.date}
+                            onChange={(e) => toggleReceipt(d.date, e.target.checked)}
+                            className="h-4 w-4 rounded border-gray-300"
+                          />
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
