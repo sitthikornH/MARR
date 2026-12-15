@@ -143,6 +143,22 @@ export default function EmployeesPage() {
     setEdits({ ...edits, [employee.id]: { ...editedRates(employee), [field]: value } });
   }
 
+  // Defaults Home Site to "Head Office" when Central Staff is newly checked and no site is
+  // chosen yet, so the admin doesn't have to pick one for the common case; an existing choice
+  // is left as-is.
+  function setCentralStaff(employee: Employee, checked: boolean) {
+    setUpdatedId(null);
+    const current = editedRates(employee);
+    setEdits({
+      ...edits,
+      [employee.id]: {
+        ...current,
+        is_central_staff: checked,
+        home_location: checked && !current.home_location ? "Head Office" : current.home_location,
+      },
+    });
+  }
+
   async function handleUpdate(employee: Employee) {
     const rates = editedRates(employee);
     const numericFields = RATE_FIELDS.filter(
@@ -449,7 +465,7 @@ export default function EmployeesPage() {
                           <input
                             type="checkbox"
                             checked={editedRates(employee).is_central_staff}
-                            onChange={(e) => setRate(employee, field, e.target.checked)}
+                            onChange={(e) => setCentralStaff(employee, e.target.checked)}
                             className="h-4 w-4 rounded border-gray-300"
                           />
                         </td>
