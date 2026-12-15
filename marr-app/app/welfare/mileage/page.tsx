@@ -110,7 +110,7 @@ function FormView() {
                   km: "",
                 }
               : {
-                  time: seq === 1 ? day.recorded_time ?? "" : "",
+                  time: seq === 1 ? day.time ?? "" : "",
                   from_place: seq === 1 ? DEFAULT_FROM : places[seq - 2] ?? "",
                   to_place: places[seq - 1] ?? "",
                   km: seq === 1 ? DEFAULT_FIRST_LEG_KM : "",
