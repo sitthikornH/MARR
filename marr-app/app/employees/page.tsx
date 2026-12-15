@@ -356,16 +356,16 @@ export default function EmployeesPage() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Code</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Allowance</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Allowance Holiday</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Return Home</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Group</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Central Staff</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Home Site</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Login</th>
-                <th className="sticky right-0 z-10 bg-gray-50 text-right px-4 py-3 font-medium text-gray-600 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
+                <th className="text-left px-2 py-3 font-medium text-gray-600">Code</th>
+                <th className="text-left px-2 py-3 font-medium text-gray-600">Name</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Allowance</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Allowance Holiday</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Return Home</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Group</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Central Staff</th>
+                <th className="text-right px-2 py-3 font-medium text-gray-600">Home Site</th>
+                <th className="text-left px-2 py-3 font-medium text-gray-600">Login</th>
+                <th className="sticky right-0 z-10 bg-gray-50 text-right px-2 py-3 font-medium text-gray-600 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
                   Actions
                 </th>
               </tr>
@@ -403,11 +403,11 @@ export default function EmployeesPage() {
                 !error &&
                 filteredEmployees.map((employee) => (
                   <tr key={employee.id}>
-                    <td className="px-4 py-3 font-medium text-gray-900">{employee.emp_code}</td>
-                    <td className="px-4 py-3 text-gray-700">{employee.name}</td>
+                    <td className="px-2 py-3 font-medium text-gray-900">{employee.emp_code}</td>
+                    <td className="px-2 py-3 text-gray-700 whitespace-nowrap">{employee.name}</td>
                     {RATE_FIELDS.map((field) =>
                       field === "return_home_rate" ? (
-                        <td key={field} className="px-4 py-2 text-right">
+                        <td key={field} className="px-2 py-2 text-right">
                           <select
                             value={editedRates(employee).return_home_rate}
                             onChange={(e) => setRate(employee, field, Number(e.target.value))}
@@ -426,7 +426,7 @@ export default function EmployeesPage() {
                           </select>
                         </td>
                       ) : field === "group_id" ? (
-                        <td key={field} className="px-4 py-2 text-right">
+                        <td key={field} className="px-2 py-2 text-right">
                           <select
                             value={editedRates(employee).group_id ?? ""}
                             onChange={(e) => setRate(employee, field, e.target.value ? Number(e.target.value) : null)}
@@ -445,7 +445,7 @@ export default function EmployeesPage() {
                           </select>
                         </td>
                       ) : field === "is_central_staff" ? (
-                        <td key={field} className="px-4 py-2 text-right">
+                        <td key={field} className="px-2 py-2 text-right">
                           <input
                             type="checkbox"
                             checked={editedRates(employee).is_central_staff}
@@ -454,7 +454,7 @@ export default function EmployeesPage() {
                           />
                         </td>
                       ) : field === "home_location" ? (
-                        <td key={field} className="px-4 py-2 text-right">
+                        <td key={field} className="px-2 py-2 text-right">
                           <select
                             value={editedRates(employee).home_location ?? ""}
                             disabled={!editedRates(employee).is_central_staff}
@@ -472,19 +472,19 @@ export default function EmployeesPage() {
                           </select>
                         </td>
                       ) : (
-                      <td key={field} className="px-4 py-2 text-right">
+                      <td key={field} className="px-2 py-2 text-right">
                         <input
                           type="number"
                           step="0.01"
                           min="0"
                           value={editedRates(employee)[field] as number}
                           onChange={(e) => setRate(employee, field, Number(e.target.value))}
-                          className="w-28 rounded-md border border-gray-300 px-2 py-1 text-right text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400"
+                          className="w-20 rounded-md border border-gray-300 px-2 py-1 text-right text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400"
                         />
                       </td>
                       )
                     )}
-                    <td className="px-4 py-2 whitespace-nowrap text-sm">
+                    <td className="px-2 py-2 whitespace-nowrap text-sm">
                       {employee.account ? (
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-gray-800">{employee.account.username}</span>
@@ -515,7 +515,7 @@ export default function EmployeesPage() {
                         {employee.account ? "Reset password" : "Create login"}
                       </button>
                     </td>
-                    <td className="sticky right-0 z-10 bg-white px-4 py-3 text-right whitespace-nowrap shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
+                    <td className="sticky right-0 z-10 bg-white px-2 py-3 text-right whitespace-nowrap shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.15)]">
                       {updatedId === employee.id && <span className="mr-3 text-sm text-green-700">Saved</span>}
                       <button
                         onClick={() => handleUpdate(employee)}
