@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
 import { canAccessEmployee, forbidden, requireAuth } from "@/lib/auth";
 import pool from "@/lib/db";
-import { returnHomeBonus, type DayRuleRow } from "@/lib/dayRules";
+import { dayBeforeMonth, returnHomeBonus, type DayRuleRow } from "@/lib/dayRules";
 import { mergeIntervals, otWindow, overlapMinutes, roundOtHours, workedIntervals, type Interval } from "@/lib/otRules";
 import type { ApiError, WelfareCalculateRequest, WelfareCalculateResult } from "@/lib/types";
 
 interface DayRuleRowPacket extends RowDataPacket, DayRuleRow {}
+
+interface LastCheckOutRow extends RowDataPacket {
+  time_out: string | null;
+}
 
 interface EmployeeRow extends RowDataPacket {
   id: number;
@@ -150,7 +154,15 @@ export async function POST(
        ORDER BY date ASC, id ASC`,
       [employeeId, yearNum, monthNum]
     );
-    const bonus = returnHomeBonus(yearNum, monthNum, reportRows, Number(employee.return_home_rate));
+    // Previous month's last day's last check-out, for the ประกาศ 002/2567 cross-month exception.
+    const [prevDayRows] = await connection.execute<LastCheckOutRow[]>(
+      `SELECT time_out FROM attendance_report
+       WHERE employee_id = ? AND date = ? AND row_type = 'checklog' AND time_out IS NOT NULL
+       ORDER BY time_out DESC LIMIT 1`,
+      [employeeId, dayBeforeMonth(yearNum, monthNum)]
+    );
+    const prevMonthLastCheckOut: string | null = prevDayRows[0]?.time_out ?? null;
+    const bonus = returnHomeBonus(yearNum, monthNum, reportRows, Number(employee.return_home_rate), prevMonthLastCheckOut);
     const totalReturnHome = bonus.amount;
 
     await connection.execute(

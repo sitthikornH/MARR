@@ -129,10 +129,17 @@ export interface ReturnHomeBonus {
  *   floor(50%) <= work days < floor(80%)   -> half of return_home_rate
  *   work days >= floor(80% of base)        -> full return_home_rate
  * Fractions of a day in the thresholds are dropped. Used by the welfare calculation and the
- * mileage form's "ค่ากลับบ้าน" line.
+ * mileage form's "ค่ากลับบ้าน" line. `prevMonthLastCheckOut` is the previous month's last day's
+ * last check-out (see classifyMonth), for the ประกาศ 002/2567 exception on this month's 1st.
  */
-export function returnHomeBonus(year: number, month: number, rows: DayRuleRow[], returnHomeRate: number): ReturnHomeBonus {
-  const days = classifyMonth(year, month, rows);
+export function returnHomeBonus(
+  year: number,
+  month: number,
+  rows: DayRuleRow[],
+  returnHomeRate: number,
+  prevMonthLastCheckOut: string | null = null
+): ReturnHomeBonus {
+  const days = classifyMonth(year, month, rows, prevMonthLastCheckOut);
   const workDays = days.filter((d) => d.work_day).length;
   const baseDays = days.length - sundayCount(year, month);
   const half = Math.floor(baseDays * RETURN_HOME_HALF_RATIO + 1e-9);
@@ -151,19 +158,31 @@ function lastCheckOut(rows: DayRuleRow[]): string | null {
   return outs[outs.length - 1] ?? null;
 }
 
+/** "YYYY-MM-DD" of the day before the 1st of (year, month), i.e. the previous month's last day. */
+export function dayBeforeMonth(year: number, month: number): string {
+  const d = new Date(year, month - 1, 0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 /**
  * Groups attendance_report rows by date and classifies every day of the month, carrying each day's
- * last check-out into the next day's classifyDay call for the ประกาศ 002/2567 exception above. The
- * month's first day has no prior-day data here (attendance_report is queried per month), so that
- * exception never applies on the 1st.
+ * last check-out into the next day's classifyDay call for the ประกาศ 002/2567 exception above.
+ * `prevMonthLastCheckOut` seeds that carry for the 1st — the previous month's last day's last
+ * check-out, queried separately by the caller (see dayBeforeMonth) since attendance_report is
+ * otherwise queried one calendar month at a time.
  */
-export function classifyMonth(year: number, month: number, rows: DayRuleRow[]): AllowanceReportDay[] {
+export function classifyMonth(
+  year: number,
+  month: number,
+  rows: DayRuleRow[],
+  prevMonthLastCheckOut: string | null = null
+): AllowanceReportDay[] {
   const byDate = new Map<string, DayRuleRow[]>();
   for (const row of rows) byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
 
   const days: AllowanceReportDay[] = [];
   const daysInMonth = new Date(year, month, 0).getDate();
-  let prevDayLastCheckOut: string | null = null;
+  let prevDayLastCheckOut: string | null = prevMonthLastCheckOut;
   for (let d = 1; d <= daysInMonth; d++) {
     const date = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const dayRows = byDate.get(date) ?? [];

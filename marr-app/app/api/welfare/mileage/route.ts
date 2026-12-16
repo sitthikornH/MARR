@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAccessSupervisedEmployee, forbidden, requireAuth } from "@/lib/auth";
 import { query, type RowDataPacket } from "@/lib/db";
-import { classifyMonth, returnHomeBonus, type DayRuleRow } from "@/lib/dayRules";
+import { classifyMonth, dayBeforeMonth, returnHomeBonus, type DayRuleRow } from "@/lib/dayRules";
 import type { ApiError, MileageEntry, MileageForm, MileageOtherItem } from "@/lib/types";
 
 interface ReportRow extends RowDataPacket, DayRuleRow {
@@ -50,6 +50,15 @@ export async function GET(request: NextRequest): Promise<NextResponse<MileageFor
        ORDER BY date ASC, id ASC`,
       [employeeId, year, month]
     );
+
+    // Previous month's last day's last check-out, for the ประกาศ 002/2567 cross-month exception.
+    const prevDayRows = await query<RowDataPacket[]>(
+      `SELECT time_out FROM attendance_report
+       WHERE employee_id = ? AND date = ? AND row_type = 'checklog' AND time_out IS NOT NULL
+       ORDER BY time_out DESC LIMIT 1`,
+      [employeeId, dayBeforeMonth(year, month)]
+    );
+    const prevMonthLastCheckOut: string | null = prevDayRows[0]?.time_out ?? null;
 
     // Each day's check-in places in time order (rows are stored in time order), with consecutive
     // repeats collapsed: Office, Office, Site B, Office -> Office, Site B, Office. One mileage leg each.
@@ -135,10 +144,10 @@ export async function GET(request: NextRequest): Promise<NextResponse<MileageFor
       remarks: claim?.remarks ?? null,
       telephone_amount: telephoneAmount,
       telephone_source: telephoneSource,
-      return_home_amount: returnHomeBonus(year, month, rows, Number(employee.return_home_rate)).amount,
+      return_home_amount: returnHomeBonus(year, month, rows, Number(employee.return_home_rate), prevMonthLastCheckOut).amount,
       has_return_home: Number(employee.return_home_rate) > 0,
       is_central_staff: Boolean(employee.is_central_staff),
-      days: classifyMonth(year, month, rows),
+      days: classifyMonth(year, month, rows, prevMonthLastCheckOut),
       day_places: dayPlaces,
       entries,
       other_items: otherItems,

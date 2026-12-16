@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAccessSupervisedEmployee, forbidden, requireAuth } from "@/lib/auth";
 import { query, type RowDataPacket } from "@/lib/db";
-import { classifyMonth, type DayRuleRow } from "@/lib/dayRules";
+import { classifyMonth, dayBeforeMonth, type DayRuleRow } from "@/lib/dayRules";
 import { timeAdjustmentStatusKind } from "@/lib/timeAdjustmentStatus";
 import type { AllowanceReport, ApiError } from "@/lib/types";
 
@@ -55,7 +55,16 @@ export async function GET(request: NextRequest): Promise<NextResponse<AllowanceR
       [employeeId, year, month]
     );
 
-    let days = classifyMonth(year, month, rows);
+    // Previous month's last day's last check-out, for the ประกาศ 002/2567 cross-month exception.
+    const prevDayRows = await query<RowDataPacket[]>(
+      `SELECT time_out FROM attendance_report
+       WHERE employee_id = ? AND date = ? AND row_type = 'checklog' AND time_out IS NOT NULL
+       ORDER BY time_out DESC LIMIT 1`,
+      [employeeId, dayBeforeMonth(year, month)]
+    );
+    const prevMonthLastCheckOut: string | null = prevDayRows[0]?.time_out ?? null;
+
+    let days = classifyMonth(year, month, rows, prevMonthLastCheckOut);
 
     // "พนักงานส่วนกลาง" (issue #1): no daily site allowance from the normal check-in rule — only a
     // day with a confirmed overnight_receipt counts as "work" for Total Day / rule 1. Does not touch
