@@ -18,6 +18,10 @@ export interface DayRuleRow {
 
 const LATE_LIMIT_MINUTES = 60;
 const EARLY_CHECKOUT_BEFORE = "13:00:00";
+// ประกาศ 002/2567: a check-out at or after 22:00 lets the next day's check-in land any time before
+// 10:00 without being marked late, overriding the normal 60-minutes-after-shift-start rule.
+const NIGHT_SHIFT_WORKED_PAST = "22:00:00";
+const NIGHT_SHIFT_CHECKIN_BEFORE = "10:00:00";
 
 /** "08:30:00" -> 510 */
 function minutesOf(time: string): number {
@@ -35,12 +39,14 @@ const leaveLabel = (notice: string | null) => (notice?.includes("|") ? notice.sp
  *
  * Allowance (kind "work"): on a workday, the check-in must exist and be at most 1h after the start
  * of work, and the check-out must exist and be at 13:00 or later. Otherwise the day is "uncounted".
+ * Exception (ประกาศ 002/2567): if the previous day's last check-out was at or after 22:00, a
+ * check-in any time before 10:00 counts as on-time regardless of the shift start.
  *
  * Work day (work_day, used by the return-home bonus): a counted workday ("work") or any company
  * holiday (worked or not — a free day, per the user). Working on a plain weekly holiday (e.g.
  * Sunday) does not earn this credit, per the user.
  */
-export function classifyDay(date: string, rows: DayRuleRow[]): AllowanceReportDay {
+export function classifyDay(date: string, rows: DayRuleRow[], prevDayLastCheckOut: string | null = null): AllowanceReportDay {
   if (rows.length === 0)
     return { date, time: null, recorded_time: null, site: null, note: null, work_day: false, company_holiday: false, kind: "none" };
 
@@ -61,7 +67,10 @@ export function classifyDay(date: string, rows: DayRuleRow[]): AllowanceReportDa
 
     const start = rows[0].start_work_at;
     const lastOut = outs[outs.length - 1];
-    const lateCheckIn = start !== null && ins.length > 0 && minutesOf(ins[0]) - minutesOf(start) > LATE_LIMIT_MINUTES;
+    const nightShiftException =
+      prevDayLastCheckOut !== null && prevDayLastCheckOut >= NIGHT_SHIFT_WORKED_PAST && ins.length > 0 && ins[0] < NIGHT_SHIFT_CHECKIN_BEFORE;
+    const lateCheckIn =
+      start !== null && ins.length > 0 && minutesOf(ins[0]) - minutesOf(start) > LATE_LIMIT_MINUTES && !nightShiftException;
     const earlyCheckOut = lastOut !== undefined && lastOut < EARLY_CHECKOUT_BEFORE;
     const noCheckIn = ins.length === 0 || (!isHoliday && lateCheckIn);
     const noCheckOut = outs.length === 0 || (!isHoliday && earlyCheckOut);
@@ -132,16 +141,34 @@ export function returnHomeBonus(year: number, month: number, rows: DayRuleRow[],
   return { amount, work_days: workDays, base_days: baseDays, half_threshold_days: half, full_threshold_days: full };
 }
 
-/** Groups attendance_report rows by date and classifies every day of the month. */
+/** The latest checklog time_out on the day, or null if there isn't one. */
+function lastCheckOut(rows: DayRuleRow[]): string | null {
+  const outs = rows
+    .filter((r) => r.row_type === "checklog")
+    .map((r) => r.time_out)
+    .filter((t): t is string => !!t)
+    .sort();
+  return outs[outs.length - 1] ?? null;
+}
+
+/**
+ * Groups attendance_report rows by date and classifies every day of the month, carrying each day's
+ * last check-out into the next day's classifyDay call for the ประกาศ 002/2567 exception above. The
+ * month's first day has no prior-day data here (attendance_report is queried per month), so that
+ * exception never applies on the 1st.
+ */
 export function classifyMonth(year: number, month: number, rows: DayRuleRow[]): AllowanceReportDay[] {
   const byDate = new Map<string, DayRuleRow[]>();
   for (const row of rows) byDate.set(row.date, [...(byDate.get(row.date) ?? []), row]);
 
   const days: AllowanceReportDay[] = [];
   const daysInMonth = new Date(year, month, 0).getDate();
+  let prevDayLastCheckOut: string | null = null;
   for (let d = 1; d <= daysInMonth; d++) {
     const date = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    days.push(classifyDay(date, byDate.get(date) ?? []));
+    const dayRows = byDate.get(date) ?? [];
+    days.push(classifyDay(date, dayRows, prevDayLastCheckOut));
+    prevDayLastCheckOut = lastCheckOut(dayRows);
   }
   return days;
 }
