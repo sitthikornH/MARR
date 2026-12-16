@@ -104,7 +104,7 @@ function FormView() {
               ? toDraft(byKey[key])
               : f.is_central_staff
               ? {
-                  time: "",
+                  time: seq === 1 ? day.time ?? "" : "",
                   from_place: places[seq - 1] ?? "",
                   to_place: places[seq] ?? "",
                   km: "",
